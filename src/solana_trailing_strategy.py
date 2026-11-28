@@ -213,7 +213,11 @@ class SolanaTrailingStopStrategy:
 
         return exits_to_execute
 
-    def execute_exits(self, exits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def execute_exits(
+        self,
+        exits: List[Dict[str, Any]],
+        liquidity_map: Optional[Dict[str, float]] = None,
+    ) -> List[Dict[str, Any]]:
         """
         Dispatches exits through Jito-protected bundles with 10-15% slippage protection.
         Handles both partial take-profits and full trailing stop closes.
@@ -227,6 +231,7 @@ class SolanaTrailingStopStrategy:
             reason = exit_req["reason"]
             is_partial = exit_req.get("is_partial", False)
             action_flag = exit_req.get("action_flag")
+            exit_liq = (liquidity_map or {}).get(token)
 
             # Dispatch via Jito bundle executor
             jito_res = self.jito_executor.execute_trailing_stop_sell(
@@ -240,7 +245,10 @@ class SolanaTrailingStopStrategy:
             # Close simulated position in paper trader
             try:
                 if is_partial:
-                    pt_trade = pt._close_quantity(token, curr_price, qty, reason=reason)
+                    pt_trade = pt._close_quantity(
+                        token, curr_price, qty, reason=reason,
+                        exit_liquidity_usd=exit_liq,
+                    )
                     if action_flag:
                         saved_positions = pt.load_positions()
                         for p in saved_positions:
@@ -248,7 +256,10 @@ class SolanaTrailingStopStrategy:
                                 p[action_flag] = True
                         pt.save_positions(saved_positions)
                 else:
-                    pt_trade = pt.close_position(token, curr_price, reason=reason)
+                    pt_trade = pt.close_position(
+                        token, curr_price, reason=reason,
+                        exit_liquidity_usd=exit_liq,
+                    )
                 jito_res["paper_trade"] = pt_trade
             except Exception as exc:
                 jito_res["paper_trade_error"] = str(exc)

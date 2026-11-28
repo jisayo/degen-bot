@@ -8,8 +8,10 @@ from paper_trader import (
     load_positions,
     open_position,
     get_cooldown_tokens,
+    CONFIG_VERSION,
 )
 from dump_observer import observer
+from rejected_tracker import record_rejected_tokens, update_rejected_outcomes
 from solana_trailing_strategy import SolanaTrailingStopStrategy
 from telegram_notifier import (
     notify_opportunity_found,
@@ -33,6 +35,7 @@ MAX_OPEN_POSITIONS = 3
 # Re-entrant lock so the fast position loop and the main scan cycle never
 # race on open_positions.json.
 _position_lock = threading.RLock()
+LAST_POSITION_LIQUIDITIES = {}
 
 trailing_strategy = SolanaTrailingStopStrategy(
     max_positions=MAX_OPEN_POSITIONS,
@@ -57,6 +60,8 @@ def monitor_positions(prices):
         if not positions or not prices:
             return []
         exits = trailing_strategy.evaluate_and_update_positions(positions, prices)
+        if LAST_POSITION_LIQUIDITIES:
+            return trailing_strategy.execute_exits(exits, liquidity_map=LAST_POSITION_LIQUIDITIES)
         return trailing_strategy.execute_exits(exits)
 
 
@@ -99,6 +104,9 @@ def fetch_position_prices(positions):
 
             if to_float(price) > 0:
                 prices[token] = to_float(price)
+                liq = to_float((pair.get("liquidity") or {}).get("usd"))
+                if liq > 0:
+                    LAST_POSITION_LIQUIDITIES[token] = liq
 
         except (
             requests.RequestException,
@@ -181,12 +189,18 @@ def run_cycle():
 
     slots = max(0, MAX_OPEN_POSITIONS - len(positions))
     opened = 0
+    rejected_for_tracking = []
 
     for item in results:
-        if slots <= 0:
-            break
+        if not isinstance(item, dict):
+            continue
 
-        if not isinstance(item, dict) or item.get("paper_eligible") is not True:
+        if item.get("paper_eligible") is not True:
+            reasons = (item.get("risk") or {}).get("risks", []) + (item.get("opportunity") or {}).get("reasons", [])
+            rejected_for_tracking.append({**item, "rejection_reasons": reasons})
+            continue
+
+        if slots <= 0:
             continue
 
         token = item.get("address")
@@ -205,6 +219,7 @@ def run_cycle():
             rejected, reject_reason = observer.detector.should_reject(dump_eval, rejection_threshold=45.0)
             if rejected:
                 print(f"[DumpDetector] BLOCKED entry for {token[:12]} ({item.get('symbol', 'TOKEN')}): {reject_reason}")
+                rejected_for_tracking.append({**item, "rejection_reasons": [f"DumpDetector: {reject_reason}"]})
                 continue
             print(f"[DumpDetector] PASSED {token[:12]}... Risk Score: {dump_eval['risk_score']}/100 ({dump_eval['risk_tier']})")
         except Exception as exc:
@@ -214,7 +229,10 @@ def run_cycle():
 
         try:
             with _position_lock:
-                pos = open_position(token, price)
+                if item.get("liquidity_usd") is not None:
+                    pos = open_position(token, price, liquidity_usd=item.get("liquidity_usd"))
+                else:
+                    pos = open_position(token, price)
             open_tokens.add(token)
             opened += 1
             slots -= 1
@@ -229,6 +247,13 @@ def run_cycle():
             )
         except (ValueError, TypeError) as error:
             print(f"Paper entry skipped for {token}: {error}")
+
+    try:
+        if rejected_for_tracking:
+            record_rejected_tokens(rejected_for_tracking, config_version=CONFIG_VERSION)
+        update_rejected_outcomes(max_checks_per_cycle=5)
+    except Exception as exc:
+        print(f"[RejectedTracker] Error: {exc}")
 
     print(f"New paper positions opened this cycle: {opened}")
 

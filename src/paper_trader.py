@@ -1,6 +1,7 @@
 import csv
 import json
 import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -8,6 +9,8 @@ DATA_DIR = Path("data")
 TRADE_LOG = DATA_DIR / "paper_trades.csv"
 STATE_FILE = DATA_DIR / "paper_state.json"
 POSITIONS_FILE = DATA_DIR / "open_positions.json"
+
+CONFIG_VERSION = os.getenv("BOT_CONFIG_VERSION", "early-breakout-v1")
 
 STARTING_BALANCE = 50.00
 MIN_TRADE_SIZE = 1.00
@@ -30,7 +33,8 @@ TAKE_PROFIT_PCT = FIRST_TAKE_PROFIT_PCT
 
 FIELDS = [
     "timestamp", "token", "entry_price", "exit_price",
-    "trade_size", "fees", "slippage", "pnl", "balance", "reason"
+    "trade_size", "fees", "slippage", "pnl", "balance", "reason",
+    "config_version", "entry_liquidity_usd", "exit_liquidity_usd", "expected_impact_pct",
 ]
 
 
@@ -171,7 +175,30 @@ def execute_paper_trade(token, entry_price, exit_price):
     return trade
 
 
-def open_position(token, entry_price):
+def record_trade(trade):
+    """Append a trade row to TRADE_LOG, migrating old CSV headers seamlessly if needed."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if TRADE_LOG.exists():
+        with TRADE_LOG.open("r", newline="") as file:
+            reader = csv.DictReader(file)
+            existing_fields = reader.fieldnames or []
+            if existing_fields != FIELDS:
+                existing_rows = list(reader)
+                with TRADE_LOG.open("w", newline="") as out_file:
+                    writer = csv.DictWriter(out_file, fieldnames=FIELDS, extrasaction="ignore")
+                    writer.writeheader()
+                    for row in existing_rows:
+                        writer.writerow(row)
+    else:
+        with TRADE_LOG.open("w", newline="") as file:
+            csv.DictWriter(file, fieldnames=FIELDS).writeheader()
+
+    with TRADE_LOG.open("a", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=FIELDS, extrasaction="ignore")
+        writer.writerow(trade)
+
+
+def open_position(token, entry_price, liquidity_usd=None, config_version=None):
     """Open a simulated position; no real funds or orders are used."""
     if not token or not valid_price(entry_price):
         raise ValueError("Token and a valid entry price are required.")
@@ -202,6 +229,8 @@ def open_position(token, entry_price):
         "original_quantity": quantity,
         "trade_size": trade_size,
         "entry_fee": entry_fee,
+        "entry_liquidity_usd": round(float(liquidity_usd), 2) if liquidity_usd is not None else None,
+        "config_version": config_version or CONFIG_VERSION,
         "first_take_profit_done": False,
         "second_take_profit_done": False,
         "trailing_stop_active": False,
@@ -215,7 +244,7 @@ def open_position(token, entry_price):
     return position
 
 
-def _trade_record(position, exit_price, quantity_to_close, reason):
+def _trade_record(position, exit_price, quantity_to_close, reason, exit_liquidity_usd=None):
     """Calculate a paper exit for a portion of the current position."""
     quantity = float(position["quantity"])
     if quantity_to_close <= 0 or quantity_to_close > quantity + 1e-12:
@@ -235,6 +264,15 @@ def _trade_record(position, exit_price, quantity_to_close, reason):
     if not math.isfinite(new_balance) or new_balance < 0:
         raise ValueError("Closing this position would make balance invalid.")
 
+    entry_liq = position.get("entry_liquidity_usd")
+    exit_liq = round(float(exit_liquidity_usd), 2) if exit_liquidity_usd is not None else None
+    ref_liq = exit_liq or entry_liq
+    expected_impact_pct = (
+        round((proceeds / float(ref_liq)) * 100.0, 4)
+        if ref_liq and float(ref_liq) > 0
+        else None
+    )
+
     trade = {
         "timestamp": now(),
         "token": position["token"],
@@ -246,11 +284,15 @@ def _trade_record(position, exit_price, quantity_to_close, reason):
         "pnl": round(pnl, 4),
         "balance": new_balance,
         "reason": str(reason),
+        "config_version": position.get("config_version") or CONFIG_VERSION,
+        "entry_liquidity_usd": entry_liq,
+        "exit_liquidity_usd": exit_liq,
+        "expected_impact_pct": expected_impact_pct,
     }
     return trade, new_balance, fraction
 
 
-def _close_quantity(token, exit_price, quantity_to_close, reason):
+def _close_quantity(token, exit_price, quantity_to_close, reason, exit_liquidity_usd=None):
     """Record a partial paper exit and persist the remaining position."""
     if not valid_price(exit_price):
         raise ValueError("Exit price must be finite and greater than zero.")
@@ -266,7 +308,8 @@ def _close_quantity(token, exit_price, quantity_to_close, reason):
 
     position = positions[index]
     trade, new_balance, fraction = _trade_record(
-        position, float(exit_price), float(quantity_to_close), reason
+        position, float(exit_price), float(quantity_to_close), reason,
+        exit_liquidity_usd=exit_liquidity_usd,
     )
 
     remaining_fraction = max(0.0, 1.0 - fraction)
@@ -294,7 +337,7 @@ def _close_quantity(token, exit_price, quantity_to_close, reason):
     return trade
 
 
-def close_position(token, exit_price, reason="Manual paper exit"):
+def close_position(token, exit_price, reason="Manual paper exit", exit_liquidity_usd=None):
     """Close all remaining quantity of an existing simulated position."""
     positions = load_positions()
     token = str(token)
@@ -306,7 +349,8 @@ def close_position(token, exit_price, reason="Manual paper exit"):
         raise ValueError("No open position found for this token.")
 
     return _close_quantity(
-        token, exit_price, float(position["quantity"]), reason
+        token, exit_price, float(position["quantity"]), reason,
+        exit_liquidity_usd=exit_liquidity_usd,
     )
 
 
