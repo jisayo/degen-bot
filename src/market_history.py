@@ -155,9 +155,9 @@ class MarketHistoryTracker:
             if earlier_prices and prices_5m:
                 earlier_low = min(earlier_prices)
                 recent_low = min(prices_5m)
-                if current_price <= earlier_low or recent_low < earlier_low * 0.98:
+                if current_price < earlier_low * 0.98 or recent_low < earlier_low * 0.98:
                     reasons.append(
-                        f"Price making lower lows (${recent_low:.6f} < earlier low ${earlier_low:.6f}) — wait for higher low"
+                        f"Price making lower lows (${min(current_price, recent_low):.6f} < earlier low ${earlier_low:.6f}) — wait for higher low"
                     )
 
         return len(reasons) == 0, reasons, metrics

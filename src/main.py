@@ -12,6 +12,7 @@ from paper_trader import (
     CONFIG_VERSION,
 )
 from dump_observer import observer
+from helius_analyzer import analyze_onchain_activity
 from rejected_tracker import record_rejected_tokens, update_rejected_outcomes
 from solana_trailing_strategy import SolanaTrailingStopStrategy
 from telegram_notifier import (
@@ -214,6 +215,27 @@ def run_cycle():
 
         if not token or token in open_tokens or token in cooldown_tokens:
             continue
+
+        # Helius on-chain participation, dev-sell, and bundled-launch check
+        try:
+            helius_res = analyze_onchain_activity(
+                token,
+                rugcheck_report=item.get("rugcheck_report") or (item.get("risk") or {}).get("report"),
+            )
+            if helius_res.get("available") and not helius_res.get("passed"):
+                h_reasons = helius_res.get("reasons") or ["Failed Helius on-chain check"]
+                print(f"[Helius] BLOCKED {token[:12]} ({item.get('symbol', 'TOKEN')}): {'; '.join(h_reasons)}")
+                rejected_for_tracking.append({**item, "rejection_reasons": [f"Helius: {r}" for r in h_reasons]})
+                continue
+            if helius_res.get("available"):
+                hm = helius_res.get("metrics") or {}
+                print(
+                    f"[Helius] PASSED {token[:12]}... makers={hm.get('unique_makers')} "
+                    f"top2={hm.get('top2_volume_share_pct')}% dev_sold={hm.get('dev_sold')} "
+                    f"max_slot={hm.get('max_same_slot_wallets')}"
+                )
+        except Exception as exc:
+            print(f"[Helius] Evaluation error: {exc}")
 
         # Predictive Dump Detection Gating: Evaluate candidate risk and actively reject high-risk tokens
         try:

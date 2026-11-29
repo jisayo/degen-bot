@@ -70,11 +70,15 @@ def make_opportunity(score=80, eligible=True):
 class TestScanner(unittest.TestCase):
 
     def setUp(self):
+        from market_history import MarketHistoryTracker
         self._extra_patch = patch("scanner.fetch_extra_discovery_tokens", return_value=[])
+        self._hist_patch = patch("scanner.history_tracker", MarketHistoryTracker(path=""))
         self._extra_patch.start()
+        self._hist_patch.start()
 
     def tearDown(self):
         self._extra_patch.stop()
+        self._hist_patch.stop()
 
     @patch("scanner.check_rug_risk")
     @patch("scanner.score_opportunity")
