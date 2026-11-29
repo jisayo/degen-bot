@@ -19,9 +19,9 @@ MULTI_SOURCE_BONUS = 5  # Score bonus when discovered on >= 2 independent feeds
 # Applied on top of the structural filters (liquidity, risk, etc.)
 # All use data DexScreener already returns — no extra API calls.
 
-# Reject if the last 5-minute candle is red (price_change_m5 < 0).
-# A red 5-min bar means we'd be entering an active dump.
-REQUIRE_GREEN_5M = True
+# Pullback mode: allow red/consolidating 5m candles as long as 5m buy flow,
+# 30m higher-low structure, and 10-35% pullback from 30m high hold.
+REQUIRE_GREEN_5M = False
 
 # Reject if net 5-minute order flow is sell-dominated.
 # Requires buys_5m > sells_5m at time of entry.

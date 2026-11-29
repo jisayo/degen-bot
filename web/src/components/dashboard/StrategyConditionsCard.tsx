@@ -29,9 +29,9 @@ export default function StrategyConditionsCard() {
       badge: 'Solana Ratio',
     },
     {
-      title: '5m Chart & Order Flow',
-      value: 'Green 5m + 55–90% Buys',
-      description: '≥$25k 1h vol, ≥50 trades, green 5m candle (≤150% spike), ≥$500 5m vol, ≤400% 1h cap.',
+      title: 'Pullback & Order Flow',
+      value: '10–35% Pullback + 55–90% Buys',
+      description: 'Waits for 10–35% pullback holding higher low, ≥$25k 1h vol, ≥50 trades, Helius verified.',
       icon: TrendingUp,
       color: 'text-emerald-400',
       badge: 'Momentum Gate',

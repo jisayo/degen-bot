@@ -238,10 +238,10 @@ class TestOpportunityScorer(unittest.TestCase):
         self.assertFalse(result["eligible_for_paper_trading"])
         self.assertTrue(any("buying the top" in r for r in result["reasons"]))
 
-    def test_red_5m_candle_is_rejected(self):
+    def test_red_5m_candle_is_allowed_for_pullback(self):
         token = {
             "liquidity_usd": 25000,
-            "market_cap_usd": 50000,
+            "market_cap_usd": 100000,
             "volume_1h": 50000,
             "buys_1h": 40,
             "sells_1h": 20,
@@ -249,8 +249,7 @@ class TestOpportunityScorer(unittest.TestCase):
             "price_change_m5": -5.2,
         }
         result = score_opportunity(token)
-        self.assertFalse(result["eligible_for_paper_trading"])
-        self.assertTrue(any("5-minute candle is red" in r for r in result["reasons"]))
+        self.assertTrue(result["eligible_for_paper_trading"])
 
     def test_sell_dominated_5m_flow_is_rejected(self):
         token = {

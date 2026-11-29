@@ -71,6 +71,20 @@ class TestMarketHistoryTracker(unittest.TestCase):
             self.assertFalse(passed_ll)
             self.assertTrue(any("lower lows" in r for r in reasons_ll))
 
+    def test_pullback_deeper_than_35_pct_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tracker = MarketHistoryTracker(path=os.path.join(tmp, "hist.json"))
+            t0 = 1_000_000.0
+            tracker.record_snapshot("TOK", 1.00, 25000.0, now_ts=t0)
+            tracker.record_snapshot("TOK", 2.00, 25000.0, now_ts=t0 + 120)
+            tracker.record_snapshot("TOK", 1.15, 25000.0, now_ts=t0 + 240)  # -42.5% from 2.00
+
+            passed, reasons, _ = tracker.evaluate_candidate(
+                "TOK", current_price=1.15, current_liquidity=25000.0, now_ts=t0 + 240
+            )
+            self.assertFalse(passed)
+            self.assertTrue(any("Pullback too deep" in r for r in reasons))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -143,10 +143,14 @@ class MarketHistoryTracker:
             drawdown_pct = ((high_30m - current_price) / high_30m) * 100.0
             metrics["drawdown_from_30m_high_pct"] = round(drawdown_pct, 2)
 
-            # 1. Don't buy within 10% of the recent 30m high
+            # 1. Don't buy within 10% of the recent 30m high (wait for pullback)
             if current_price >= high_30m * 0.90:
                 reasons.append(
                     f"Price ${current_price:.6f} is within 10% of 30m high (${high_30m:.6f})"
+                )
+            elif drawdown_pct > 35.0:
+                reasons.append(
+                    f"Pullback too deep ({drawdown_pct:.1f}% below 30m high; max: 35%) — likely dumping"
                 )
 
             # 2. Don't buy while making lower lows in last 5m vs earlier 30m low
