@@ -69,6 +69,23 @@ def check_rug_risk(token: dict) -> dict:
             risks.append("RugCheck reports this token as rugged")
             score = 100
 
+        # Contract authority checks: mint & freeze must be revoked (None) when reported
+        if "mintAuthority" in report and report.get("mintAuthority") is not None:
+            risks.append("RugCheck: Mint authority is not revoked")
+            score = max(score, 80)
+        if "freezeAuthority" in report and report.get("freezeAuthority") is not None:
+            risks.append("RugCheck: Freeze authority is not revoked")
+            score = max(score, 80)
+
+        # Bundled / insider network detection from RugCheck graph
+        insiders_detected = report.get("graphInsidersDetected") is True or (
+            isinstance(report.get("insiderNetworks"), list)
+            and len(report.get("insiderNetworks", [])) > 0
+        )
+        if insiders_detected:
+            risks.append("RugCheck: Insider or bundled wallet network detected")
+            score = max(score, 75)
+
         for item in rugcheck.get("risks", []):
             level = str(item.get("level", "unknown")).lower()
 
@@ -82,12 +99,18 @@ def check_rug_risk(token: dict) -> dict:
                 risks.append("RugCheck contains an unknown risk level")
                 score += 30
 
-        # Check top holder supply concentration
+        # Check top holder supply concentration (excluding pools and burn addresses)
+        burn_addresses = {
+            "11111111111111111111111111111111",
+            "1nc1nerator11111111111111111111111111111111",
+        }
         top_holders = report.get("topHolders", [])
         if isinstance(top_holders, list) and top_holders:
             non_pool_holders = [
                 h for h in top_holders
-                if isinstance(h, dict) and not h.get("isPool", False)
+                if isinstance(h, dict)
+                and not h.get("isPool", False)
+                and h.get("address") not in burn_addresses
             ]
             percentages = [
                 float(h.get("pct", 0) or 0)
@@ -104,7 +127,7 @@ def check_rug_risk(token: dict) -> dict:
                 risks.append(f"RugCheck warning: Top holder owns {top1_pct:.1f}% of supply")
                 score = max(score, score + 15)
 
-            if top10_sum > 40.0:
+            if top10_sum > 35.0:
                 risks.append(f"RugCheck: Top 10 holders own {top10_sum:.1f}% of supply")
                 score = max(score, 70)
 

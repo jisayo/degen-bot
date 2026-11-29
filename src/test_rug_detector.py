@@ -136,6 +136,63 @@ class TestRugDetector(unittest.TestCase):
         self.assertTrue(result["trade_allowed"])
         self.assertLess(result["risk_score"], 30)
 
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "mintAuthority": "SOME_MINT_AUTH_PUBKEY",
+        "freezeAuthority": None,
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_unrevoked_mint_authority_blocks_trade(self, *_):
+        result = check_rug_risk(TOKEN)
+        self.assertFalse(result["trade_allowed"])
+        self.assertGreaterEqual(result["risk_score"], 80)
+        self.assertTrue(any("Mint authority" in r for r in result["risks"]))
+
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "mintAuthority": None,
+        "freezeAuthority": "SOME_FREEZE_AUTH_PUBKEY",
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_unrevoked_freeze_authority_blocks_trade(self, *_):
+        result = check_rug_risk(TOKEN)
+        self.assertFalse(result["trade_allowed"])
+        self.assertGreaterEqual(result["risk_score"], 80)
+        self.assertTrue(any("Freeze authority" in r for r in result["risks"]))
+
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "topHolders": [
+            {"address": f"H_{i}", "pct": 4.0, "isPool": False} for i in range(10)
+        ],
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_top10_holders_above_35_pct_blocks_trade(self, *_):
+        # 10 holders * 4.0% = 40.0% > 35.0%
+        result = check_rug_risk(TOKEN)
+        self.assertFalse(result["trade_allowed"])
+        self.assertGreaterEqual(result["risk_score"], 70)
+        self.assertTrue(any("Top 10 holders" in r for r in result["risks"]))
+
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "graphInsidersDetected": True,
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_insider_bundle_network_blocks_trade(self, *_):
+        result = check_rug_risk(TOKEN)
+        self.assertFalse(result["trade_allowed"])
+        self.assertGreaterEqual(result["risk_score"], 75)
+        self.assertTrue(any("Insider" in r for r in result["risks"]))
+
 
 if __name__ == "__main__":
     unittest.main()

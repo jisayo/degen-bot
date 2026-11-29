@@ -16,6 +16,7 @@ STARTING_BALANCE = 50.00
 MIN_TRADE_SIZE = 1.00
 
 TRADE_SIZE_PCT = round(0.25 / 3, 4)  # ~8.33% per slot ($4.17 on $50 base), 25% total risk across 3 slots
+DAILY_LOSS_LIMIT_PCT = 0.15         # Pause new entries if today's realized losses exceed 15%
 FEE_RATE = 0.01
 SLIPPAGE_RATE = 0.01
 
@@ -242,6 +243,34 @@ def open_position(token, entry_price, liquidity_usd=None, config_version=None):
 
     print(f"Paper position opened: {token} at ${entry_price}")
     return position
+
+
+def check_daily_loss_limit(max_loss_pct: float = DAILY_LOSS_LIMIT_PCT):
+    """
+    Return (limit_reached, daily_pnl_usd, max_allowed_loss_usd).
+    Checks realized PnL from TRADE_LOG for the current UTC day.
+    """
+    if not TRADE_LOG.exists():
+        return False, 0.0, 0.0
+
+    today_prefix = datetime.now(timezone.utc).date().isoformat()
+    daily_pnl = 0.0
+    try:
+        with TRADE_LOG.open("r", newline="") as file:
+            for row in csv.DictReader(file):
+                ts = row.get("timestamp", "")
+                if ts.startswith(today_prefix):
+                    try:
+                        daily_pnl += float(row.get("pnl") or 0.0)
+                    except (TypeError, ValueError):
+                        continue
+    except OSError:
+        return False, 0.0, 0.0
+
+    balance = load_balance()
+    start_of_day_est = max(balance - daily_pnl, MIN_TRADE_SIZE)
+    max_loss_usd = round(start_of_day_est * max_loss_pct, 4)
+    return (daily_pnl <= -max_loss_usd), round(daily_pnl, 4), max_loss_usd
 
 
 def _trade_record(position, exit_price, quantity_to_close, reason, exit_liquidity_usd=None):

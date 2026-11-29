@@ -35,8 +35,8 @@ MIN_5M_BUYS = 3
 MIN_VOLUME_5M_USD = 500.0
 
 # Reject if price already pumped more than this % in the last hour.
-# Entering after a 400%+ 1h move almost always means buying the top.
-MAX_PUMP_1H_PCT = 400.0
+# Entering after a 300%+ 1h move almost always means buying the top.
+MAX_PUMP_1H_PCT = 300.0
 
 # Anti-FOMO 5-minute spike cap: avoid buying after a vertical +150% 5m candle.
 MAX_PUMP_5M_PCT = 150.0

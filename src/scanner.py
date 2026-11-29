@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import requests
 
 from rug_detector import check_rug_risk
+from market_history import MarketHistoryTracker
 from opportunity_scorer import (
     score_opportunity,
     MIN_LIQUIDITY_MC_RATIO_MIDCAP,
@@ -37,6 +38,7 @@ SCAN_ANALYTICS_PATH = os.path.join(
 )
 
 LAST_SCAN_METRICS = {}
+history_tracker = MarketHistoryTracker()
 
 # Base/quote infrastructure mints to ignore if returned as a pool base token
 IGNORED_SOLANA_MINTS = {
@@ -450,8 +452,14 @@ def scan_tokens(max_tokens=None):
                 }
 
                 tokens_evaluated += 1
+                history_tracker.record_snapshot(address, price, liquidity)
+                hist_ok, hist_reasons, hist_metrics = history_tracker.evaluate_candidate(
+                    address, price, liquidity, min_liquidity_floor=MIN_LIQUIDITY_USD
+                )
                 risk = check_rug_risk(market_data)
                 opportunity = score_opportunity(market_data)
+                if hist_reasons:
+                    opportunity["reasons"] = list(opportunity.get("reasons", [])) + hist_reasons
 
                 required_liq_mc = (
                     MIN_LIQUIDITY_MC_RATIO_MIDCAP
@@ -465,6 +473,7 @@ def scan_tokens(max_tokens=None):
                     and opportunity.get(
                         "eligible_for_paper_trading"
                     ) is True
+                    and hist_ok is True
                     and liquidity >= MIN_LIQUIDITY_USD
                     and market_cap >= MIN_MARKET_CAP_USD
                     and liquidity_mc_ratio is not None
@@ -472,6 +481,12 @@ def scan_tokens(max_tokens=None):
                 )
 
                 if not paper_eligible:
+                    if not hist_ok:
+                        for hr in hist_reasons:
+                            if "liquidity" in hr.lower():
+                                rejection_counts["liquidity_trend"] += 1
+                            else:
+                                rejection_counts["price_action_30m"] += 1
                     if risk.get("risk_level") != "LOW" or risk.get("trade_allowed") is not True:
                         rejection_counts["rug_risk"] += 1
                     for reason in opportunity.get("reasons", []):
@@ -570,6 +585,7 @@ def scan_tokens(max_tokens=None):
         "scan_duration_sec": scan_duration,
     }
     _record_scan_analytics(LAST_SCAN_METRICS)
+    history_tracker.save()
 
     print("\n===== RANKED TOKEN RESULTS =====")
 

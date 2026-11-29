@@ -8,6 +8,7 @@ from paper_trader import (
     load_positions,
     open_position,
     get_cooldown_tokens,
+    check_daily_loss_limit,
     CONFIG_VERSION,
 )
 from dump_observer import observer
@@ -190,6 +191,11 @@ def run_cycle():
     slots = max(0, MAX_OPEN_POSITIONS - len(positions))
     opened = 0
     rejected_for_tracking = []
+
+    daily_limit_hit, daily_pnl, max_daily_loss = check_daily_loss_limit()
+    if daily_limit_hit:
+        print(f"[RiskGuard] Daily loss limit reached (${daily_pnl:.2f} <= -${max_daily_loss:.2f}). Pausing new entries today.")
+        slots = 0
 
     for item in results:
         if not isinstance(item, dict):
