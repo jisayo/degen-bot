@@ -11,7 +11,7 @@ TIMEOUT = 15
 
 # Strategy Parameters
 MAX_SIMULTANEOUS_TRADES = 3
-HARD_STOP_LOSS_PCT = 0.30         # Fixed 30% hard stop floor from entry
+HARD_STOP_LOSS_PCT = 0.25         # Fixed 25% hard stop floor from entry
 INITIAL_STOP_LOSS_PCT = 0.20      # 20% initial stop buffer to absorb early noise
 TRAILING_STOP_PCT = 0.15          # 15% dynamic trailing stop once in profit
 FIRST_TAKE_PROFIT_PCT = 0.50      # +50% TP1
@@ -105,12 +105,15 @@ class SolanaTrailingStopStrategy:
         self,
         positions: List[Dict[str, Any]],
         live_prices: Dict[str, float],
+        liquidity_map: Optional[Dict[str, float]] = None,
+        max_liquidity_drop_pct: float = 0.15,
     ) -> List[Dict[str, Any]]:
         """
         Evaluates active positions against:
-        1. Staged Take-Profits: +50% (sell 35%), +100% (sell 35%).
-        2. Initial Stop Buffer (25% buffer against entry whipsaw).
+        1. Staged Take-Profits: +50% (sell 50%), +100% (sell 25%).
+        2. Initial Stop Buffer (20% buffer against entry whipsaw) + 25% hard stop floor.
         3. Dynamic Trailing Stop (15% from peak once in profit, locked at break-even post-TP1).
+        4. Liquidity deterioration exit (>= 15% pool liquidity drop from entry).
         """
         exits_to_execute = []
 
@@ -121,6 +124,33 @@ class SolanaTrailingStopStrategy:
 
             current_price = live_prices[token]
             entry_price = float(position["actual_entry_price"])
+
+            # 0. Liquidity deterioration protection (LP pull / rug defense vs entry AND peak LP)
+            if liquidity_map and token in liquidity_map:
+                live_liq = float(liquidity_map.get(token) or 0.0)
+                entry_liq = float(position.get("entry_liquidity_usd") or 0.0)
+                prev_peak_liq = float(position.get("peak_liquidity_usd") or entry_liq or 0.0)
+                ref_peak_liq = max(entry_liq, prev_peak_liq)
+                if live_liq > ref_peak_liq:
+                    position["peak_liquidity_usd"] = live_liq
+                    ref_peak_liq = live_liq
+                elif prev_peak_liq <= 0 and entry_liq > 0:
+                    position["peak_liquidity_usd"] = entry_liq
+
+                if ref_peak_liq > 0 and 0 < live_liq <= ref_peak_liq * (1.0 - max_liquidity_drop_pct):
+                    liq_drop_pct = ((ref_peak_liq - live_liq) / ref_peak_liq) * 100.0
+                    exits_to_execute.append({
+                        "token": token,
+                        "current_price": current_price,
+                        "post_activation_peak": max(float(position.get("highest_price", entry_price)), current_price),
+                        "quantity": float(position["quantity"]),
+                        "is_partial": False,
+                        "reason": (
+                            f"Liquidity deterioration exit: pool liquidity dropped {liq_drop_pct:.1f}% "
+                            f"(${ref_peak_liq:,.0f} -> ${live_liq:,.0f})"
+                        ),
+                    })
+                    continue
 
             # 1. Post-activation peak tracking
             current_peak = float(position.get("highest_price", entry_price))
@@ -254,6 +284,10 @@ class SolanaTrailingStopStrategy:
                         for p in saved_positions:
                             if p["token"] == token:
                                 p[action_flag] = True
+                                if action_flag == "second_take_profit_done":
+                                    p["trailing_stop_active"] = True
+                                if peak and peak > float(p.get("highest_price") or 0.0):
+                                    p["highest_price"] = peak
                         pt.save_positions(saved_positions)
                 else:
                     pt_trade = pt.close_position(

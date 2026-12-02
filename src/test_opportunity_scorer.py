@@ -247,9 +247,41 @@ class TestOpportunityScorer(unittest.TestCase):
             "sells_1h": 20,
             "price_change_1h": 25.0,
             "price_change_m5": -5.2,
+            "setup_type": "pullback_continuation",
         }
         result = score_opportunity(token)
         self.assertTrue(result["eligible_for_paper_trading"])
+        self.assertEqual(result["setup_type"], "pullback_continuation")
+
+    def test_early_momentum_requires_green_5m_and_rewards_watchlist_deltas(self):
+        red_token = {
+            "liquidity_usd": 25000,
+            "market_cap_usd": 100000,
+            "volume_1h": 50000,
+            "buys_1h": 120,
+            "sells_1h": 60,
+            "price_change_1h": 25.0,
+            "price_change_m5": -3.0,
+            "buys_5m": 12,
+            "sells_5m": 4,
+            "volume_5m": 4000.0,
+            "age_minutes": 18.0,
+        }
+        red_res = score_opportunity(red_token)
+        self.assertFalse(red_res["eligible_for_paper_trading"])
+        self.assertEqual(red_res["ranking_tier"], "DEVELOPING")
+
+        green_token = dict(red_token, price_change_m5=6.5, watchlist_deltas={
+            "observation_count": 3,
+            "volume_5m_growth_pct": 25.0,
+            "buyer_growth_pct": 20.0,
+            "momentum_streak": 2,
+        })
+        green_res = score_opportunity(green_token)
+        self.assertTrue(green_res["eligible_for_paper_trading"])
+        self.assertEqual(green_res["ranking_tier"], "ENTRY_READY")
+        self.assertEqual(green_res["age_tier"], "early_discovery")
+        self.assertGreater(green_res["opportunity_score"], red_res["opportunity_score"])
 
     def test_sell_dominated_5m_flow_is_rejected(self):
         token = {
@@ -311,7 +343,7 @@ class TestOpportunityScorer(unittest.TestCase):
             "sells_1h": 40,
             "price_change_1h": 25.0,
             "price_change_m5": 2.0,
-            "buys_5m": 4,
+            "buys_5m": 3,
             "sells_5m": 1,
             "volume_5m": 1500.0,
         }

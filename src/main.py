@@ -2,10 +2,11 @@ import time
 import threading
 import requests
 
-from scanner import scan_tokens
+from scanner import scan_tokens, watchlist
 from paper_trader import (
     initialise,
     load_positions,
+    save_positions,
     open_position,
     get_cooldown_tokens,
     check_daily_loss_limit,
@@ -42,7 +43,7 @@ LAST_POSITION_LIQUIDITIES = {}
 trailing_strategy = SolanaTrailingStopStrategy(
     max_positions=MAX_OPEN_POSITIONS,
     initial_stop_pct=0.20,
-    hard_stop_pct=0.30,
+    hard_stop_pct=0.25,
     enable_staged_tp=True,
 )
 
@@ -61,7 +62,24 @@ def monitor_positions(prices):
         positions = load_positions()
         if not positions or not prices:
             return []
-        exits = trailing_strategy.evaluate_and_update_positions(positions, prices)
+        before_state = [
+            (p.get("highest_price"), p.get("peak_liquidity_usd"), p.get("stop_trigger_price"))
+            for p in positions
+        ]
+        if LAST_POSITION_LIQUIDITIES:
+            exits = trailing_strategy.evaluate_and_update_positions(
+                positions,
+                prices,
+                liquidity_map=LAST_POSITION_LIQUIDITIES,
+            )
+        else:
+            exits = trailing_strategy.evaluate_and_update_positions(positions, prices)
+        after_state = [
+            (p.get("highest_price"), p.get("peak_liquidity_usd"), p.get("stop_trigger_price"))
+            for p in positions
+        ]
+        if after_state != before_state:
+            save_positions(positions)
         if LAST_POSITION_LIQUIDITIES:
             return trailing_strategy.execute_exits(exits, liquidity_map=LAST_POSITION_LIQUIDITIES)
         return trailing_strategy.execute_exits(exits)
@@ -224,7 +242,9 @@ def run_cycle():
             )
             if helius_res.get("available") and not helius_res.get("passed"):
                 h_reasons = helius_res.get("reasons") or ["Failed Helius on-chain check"]
+                hm = helius_res.get("metrics") or {}
                 print(f"[Helius] BLOCKED {token[:12]} ({item.get('symbol', 'TOKEN')}): {'; '.join(h_reasons)}")
+                watchlist.mark_rejected(token, "helius_risk", permanent=bool(hm.get("dev_sold")))
                 rejected_for_tracking.append({**item, "rejection_reasons": [f"Helius: {r}" for r in h_reasons]})
                 continue
             if helius_res.get("available"):
@@ -247,6 +267,7 @@ def run_cycle():
             rejected, reject_reason = observer.detector.should_reject(dump_eval, rejection_threshold=45.0)
             if rejected:
                 print(f"[DumpDetector] BLOCKED entry for {token[:12]} ({item.get('symbol', 'TOKEN')}): {reject_reason}")
+                watchlist.mark_rejected(token, "dump_detector_risk")
                 rejected_for_tracking.append({**item, "rejection_reasons": [f"DumpDetector: {reject_reason}"]})
                 continue
             print(f"[DumpDetector] PASSED {token[:12]}... Risk Score: {dump_eval['risk_score']}/100 ({dump_eval['risk_tier']})")
@@ -262,6 +283,7 @@ def run_cycle():
                 else:
                     pos = open_position(token, price)
             open_tokens.add(token)
+            watchlist.mark_entered(token)
             opened += 1
             slots -= 1
             notify_position_opened(
@@ -277,6 +299,7 @@ def run_cycle():
             print(f"Paper entry skipped for {token}: {error}")
 
     try:
+        watchlist.save()
         if rejected_for_tracking:
             record_rejected_tokens(rejected_for_tracking, config_version=CONFIG_VERSION)
         update_rejected_outcomes(max_checks_per_cycle=5)

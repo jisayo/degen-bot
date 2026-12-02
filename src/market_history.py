@@ -106,6 +106,7 @@ class MarketHistoryTracker:
             "min_liq_30m": None,
             "liq_change_15m_pct": None,
             "snapshots_30m": float(len(series)),
+            "setup_type": "early_momentum",
         }
 
         if not series:
@@ -117,7 +118,18 @@ class MarketHistoryTracker:
         if liqs_30m:
             min_liq_30m = min(liqs_30m)
             metrics["min_liq_30m"] = round(min_liq_30m, 2)
-            if min_liq_30m < min_liquidity_floor:
+            # Only flag a floor breach if liquidity is currently below the floor,
+            # or if it was previously >= floor and then dropped below it.
+            # Pools that simply grew from <$20k up to >=$20k should not be penalized.
+            saw_above_floor = False
+            dropped_below_floor = current_liquidity < min_liquidity_floor
+            for liq_val in liqs_30m:
+                if liq_val >= min_liquidity_floor:
+                    saw_above_floor = True
+                elif saw_above_floor:
+                    dropped_below_floor = True
+                    break
+            if dropped_below_floor:
                 reasons.append(
                     f"Liquidity dropped below ${min_liquidity_floor:,.0f} floor in last 30m (min: ${min_liq_30m:,.2f})"
                 )
@@ -143,15 +155,16 @@ class MarketHistoryTracker:
             drawdown_pct = ((high_30m - current_price) / high_30m) * 100.0
             metrics["drawdown_from_30m_high_pct"] = round(drawdown_pct, 2)
 
-            # 1. Don't buy within 10% of the recent 30m high (wait for pullback)
-            if current_price >= high_30m * 0.90:
-                reasons.append(
-                    f"Price ${current_price:.6f} is within 10% of 30m high (${high_30m:.6f})"
-                )
-            elif drawdown_pct > 35.0:
+            # Primary strategy is Early Momentum (no 10-35% pullback prerequisite).
+            # Pullback continuation is tagged as a secondary setup; >35% drawdown is rejected as dumping.
+            if drawdown_pct > 35.0:
                 reasons.append(
                     f"Pullback too deep ({drawdown_pct:.1f}% below 30m high; max: 35%) — likely dumping"
                 )
+            elif drawdown_pct >= 10.0:
+                metrics["setup_type"] = "pullback_continuation"
+            else:
+                metrics["setup_type"] = "early_momentum"
 
             # 2. Don't buy while making lower lows in last 5m vs earlier 30m low
             prices_5m = [pt["price"] for pt in series if pt.get("ts", 0) >= cutoff_5m and pt.get("price", 0) > 0]

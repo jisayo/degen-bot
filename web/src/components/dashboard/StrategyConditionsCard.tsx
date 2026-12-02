@@ -6,8 +6,8 @@ export default function StrategyConditionsCard() {
   const conditions = [
     {
       title: 'Multi-DEX Discovery & Age',
-      value: '30 – 360 Min (6h, Top 60)',
-      description: 'Scans 60 tokens across DexScreener & GeckoTerminal (Raydium, PumpSwap, Meteora, Orca).',
+      value: '3 – 1440 Min (Top 60 + Watchlist)',
+      description: 'Round-robin across 4 DEX feeds plus 15 active watchlist tokens (3–30m early, 30–180m primary, 180–1440m extended).',
       icon: Clock,
       color: 'text-purple-400',
       badge: 'Active Gate',
@@ -29,9 +29,9 @@ export default function StrategyConditionsCard() {
       badge: 'Solana Ratio',
     },
     {
-      title: 'Pullback & Order Flow',
-      value: '10–35% Pullback + 55–90% Buys',
-      description: 'Waits for 10–35% pullback holding higher low, ≥$25k 1h vol, ≥50 trades, Helius verified.',
+      title: 'Early Momentum & Order Flow',
+      value: 'Early Momentum + 52–90% Buys',
+      description: 'Tracks multi-scan volume & buyer acceleration via Watchlist, ≥$25k 1h vol, ≥50 trades, Helius verified.',
       icon: TrendingUp,
       color: 'text-emerald-400',
       badge: 'Momentum Gate',
@@ -45,9 +45,9 @@ export default function StrategyConditionsCard() {
       badge: 'Safety Check',
     },
     {
-      title: 'Staged TP & 30% Hard Stop',
-      value: 'TP (+50%/+100%) + 15s Poll',
-      description: '+50% sells 50% (break-even lock), +100% sells 25%, 25% moonbag. 20% buffer, 30% hard floor.',
+      title: 'Staged TP & 25% Hard Stop',
+      value: 'TP (+50%/+100%) + 15% LP Exit',
+      description: '+50% sells 50% (break-even lock), +100% sells 25%, 25% moonbag. 20% buffer, 25% hard floor, 15% LP-drop exit.',
       icon: Target,
       color: 'text-amber-400',
       badge: 'Dynamic Exit',

@@ -237,6 +237,56 @@ class TestSolanaTrailingStopStrategy(unittest.TestCase):
         self.assertEqual(len(exits_26), 1)
         self.assertIn("Initial stop loss triggered", exits_26[0]["reason"])
 
+    def test_liquidity_deterioration_triggers_early_exit(self):
+        strategy = SolanaTrailingStopStrategy(initial_stop_pct=0.20, hard_stop_pct=0.25)
+        position = {
+            "token": "LP_PULL",
+            "entry_price": 1.00,
+            "actual_entry_price": 1.00,
+            "highest_price": 1.00,
+            "entry_liquidity_usd": 50000.0,
+            "quantity": 100.0,
+            "original_quantity": 100.0,
+            "first_take_profit_done": False,
+            "second_take_profit_done": False,
+        }
+        # Price only down 5%, but liquidity dropped 18% ($50k -> $41k)
+        exits = strategy.evaluate_and_update_positions(
+            [position],
+            {"LP_PULL": 0.95},
+            liquidity_map={"LP_PULL": 41000.0},
+        )
+        self.assertEqual(len(exits), 1)
+        self.assertFalse(exits[0]["is_partial"])
+        self.assertIn("Liquidity deterioration exit", exits[0]["reason"])
+
+    def test_liquidity_deterioration_tracks_peak_liquidity_after_pump(self):
+        strategy = SolanaTrailingStopStrategy(initial_stop_pct=0.20, hard_stop_pct=0.25)
+        position = {
+            "token": "LP_PEAK_DRAIN",
+            "entry_price": 1.00,
+            "actual_entry_price": 1.00,
+            "highest_price": 1.00,
+            "entry_liquidity_usd": 40000.0,
+            "quantity": 100.0,
+            "original_quantity": 100.0,
+            "first_take_profit_done": True,
+            "second_take_profit_done": True,
+        }
+        # Liquidity grows to $70k while price pumps
+        exits_up = strategy.evaluate_and_update_positions(
+            [position], {"LP_PEAK_DRAIN": 2.00}, liquidity_map={"LP_PEAK_DRAIN": 70000.0}
+        )
+        self.assertEqual(len(exits_up), 0)
+        self.assertEqual(position["peak_liquidity_usd"], 70000.0)
+
+        # Liquidity drops 21% from $70k peak to $55k (still above $40k entry!) -> exits early
+        exits_drain = strategy.evaluate_and_update_positions(
+            [position], {"LP_PEAK_DRAIN": 1.85}, liquidity_map={"LP_PEAK_DRAIN": 55000.0}
+        )
+        self.assertEqual(len(exits_drain), 1)
+        self.assertIn("Liquidity deterioration exit", exits_drain[0]["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

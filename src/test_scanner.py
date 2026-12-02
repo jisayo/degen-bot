@@ -71,14 +71,18 @@ class TestScanner(unittest.TestCase):
 
     def setUp(self):
         from market_history import MarketHistoryTracker
+        from watchlist import TokenWatchlist
         self._extra_patch = patch("scanner.fetch_extra_discovery_tokens", return_value=[])
         self._hist_patch = patch("scanner.history_tracker", MarketHistoryTracker(path=""))
+        self._wl_patch = patch("scanner.watchlist", TokenWatchlist(path=""))
         self._extra_patch.start()
         self._hist_patch.start()
+        self._wl_patch.start()
 
     def tearDown(self):
         self._extra_patch.stop()
         self._hist_patch.stop()
+        self._wl_patch.stop()
 
     @patch("scanner.check_rug_risk")
     @patch("scanner.score_opportunity")
@@ -268,6 +272,18 @@ class TestScanner(unittest.TestCase):
 
 class TestTokenAge(unittest.TestCase):
 
+    def setUp(self):
+        from market_history import MarketHistoryTracker
+        from watchlist import TokenWatchlist
+        self._hist_patch = patch("scanner.history_tracker", MarketHistoryTracker(path=""))
+        self._wl_patch = patch("scanner.watchlist", TokenWatchlist(path=""))
+        self._hist_patch.start()
+        self._wl_patch.start()
+
+    def tearDown(self):
+        self._hist_patch.stop()
+        self._wl_patch.stop()
+
     def test_one_minute_is_valid(self):
         now = 1_000_000_000
         pair = {"pairCreatedAt": now - 1 * 60_000}
@@ -331,6 +347,18 @@ class TestTokenAge(unittest.TestCase):
 
 class TestMultiDexDiscovery(unittest.TestCase):
 
+    def setUp(self):
+        from market_history import MarketHistoryTracker
+        from watchlist import TokenWatchlist
+        self._hist_patch = patch("scanner.history_tracker", MarketHistoryTracker(path=""))
+        self._wl_patch = patch("scanner.watchlist", TokenWatchlist(path=""))
+        self._hist_patch.start()
+        self._wl_patch.start()
+
+    def tearDown(self):
+        self._hist_patch.stop()
+        self._wl_patch.stop()
+
     def test_max_tokens_is_at_least_50(self):
         from scanner import MAX_TOKENS
         self.assertGreaterEqual(MAX_TOKENS, 50)
@@ -393,7 +421,7 @@ class TestMultiDexDiscovery(unittest.TestCase):
     @patch("scanner.check_rug_risk")
     @patch("scanner.score_opportunity")
     @patch("scanner.requests.get")
-    def test_age_window_30_to_360_minutes_enforced(
+    def test_age_window_3_to_1440_minutes_enforced(
         self, mock_get, mock_score, mock_risk, _mock_extra
     ):
         mock_get.side_effect = [
@@ -402,9 +430,9 @@ class TestMultiDexDiscovery(unittest.TestCase):
                 make_profile("IN_WINDOW"),
                 make_profile("TOO_OLD"),
             ])),
-            Mock(json=Mock(return_value=[make_pair(address="TOO_YOUNG", age_minutes=15)])),
+            Mock(json=Mock(return_value=[make_pair(address="TOO_YOUNG", age_minutes=2)])),
             Mock(json=Mock(return_value=[make_pair(address="IN_WINDOW", age_minutes=60)])),
-            Mock(json=Mock(return_value=[make_pair(address="TOO_OLD", age_minutes=400)])),
+            Mock(json=Mock(return_value=[make_pair(address="TOO_OLD", age_minutes=1500)])),
         ]
         mock_risk.return_value = make_risk()
         mock_score.return_value = make_opportunity()

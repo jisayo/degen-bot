@@ -10,18 +10,41 @@ MIN_TRADES = 50
 MIN_VOLUME_1H_USD = 25000.0
 MAX_VOLUME_LIQUIDITY_RATIO = 10.0
 MAX_VOLUME_LIQUIDITY_RATIO_DEEP = 20.0  # Allowed turnover for >= $20k liquidity pools
-MIN_BUY_RATIO = 0.55  # Minimum 55% buy-to-sell ratio
+MIN_BUY_RATIO = 0.52  # Minimum 52% buy-to-sell ratio
 MAX_BUY_RATIO = 0.90  # Reject > 90% buy-only imbalance (honeypot/spoof guard)
-MIN_BUY_RATIO_WITH_5M_MOMENTUM = 0.55
+MIN_BUY_RATIO_WITH_5M_MOMENTUM = 0.52
 MULTI_SOURCE_BONUS = 5  # Score bonus when discovered on >= 2 independent feeds
 
 # --- Momentum / chart-based entry gates ---
 # Applied on top of the structural filters (liquidity, risk, etc.)
 # All use data DexScreener already returns — no extra API calls.
 
-# Pullback mode: allow red/consolidating 5m candles as long as 5m buy flow,
-# 30m higher-low structure, and 10-35% pullback from 30m high hold.
-REQUIRE_GREEN_5M = False
+# Early momentum mode: require non-negative 5m momentum for early-momentum entries,
+# while allowing pullback_continuation setups to consolidate if 5m buys > sells.
+REQUIRE_GREEN_5M = True
+
+# Age tier thresholds (minutes)
+AGE_TIER_EARLY_MIN = 3.0
+AGE_TIER_EARLY_MAX = 30.0
+AGE_TIER_PRIMARY_MAX = 180.0
+AGE_TIER_EXTENDED_MAX = 1440.0
+
+
+def classify_age_tier(age_minutes):
+    """Classify token age into early_discovery, primary_observation, extended_observation, or out_of_range."""
+    if age_minutes is None:
+        return "unknown"
+    try:
+        age = float(age_minutes)
+    except (TypeError, ValueError):
+        return "unknown"
+    if age < AGE_TIER_EARLY_MIN or age > AGE_TIER_EXTENDED_MAX:
+        return "out_of_range"
+    if age <= AGE_TIER_EARLY_MAX:
+        return "early_discovery"
+    if age <= AGE_TIER_PRIMARY_MAX:
+        return "primary_observation"
+    return "extended_observation"
 
 # Reject if net 5-minute order flow is sell-dominated.
 # Requires buys_5m > sells_5m at time of entry.
@@ -44,9 +67,9 @@ MAX_PUMP_5M_PCT = 150.0
 # Volume acceleration: buys+sells in the last 5 min should represent
 # at least this fraction of what we'd expect from a steady h1 pace.
 # Computed as: (buys_5m + sells_5m) / ((buys_1h + sells_1h) / 12)
-# A value >= 0.5 means activity is at least half the hourly average pace.
-# Keeps out tokens whose 5-min flow is drying up after the initial pump.
-MIN_5M_ACCELERATION = 0.5
+# A value >= 0.25 allows normal pullback consolidation while still
+# keeping out tokens whose 5-min flow has completely died.
+MIN_5M_ACCELERATION = 0.25
 
 
 def _to_number(value):
@@ -258,15 +281,17 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Require the last 5-min candle to be green (not dumping right now).
+    # Require the last 5-min candle to be green for early_momentum (pullback_continuation may consolidate).
+    setup_type = token.get("setup_type") or "early_momentum"
     is_5m_red = (
         REQUIRE_GREEN_5M
+        and setup_type != "pullback_continuation"
         and price_change_m5 is not None
         and price_change_m5 < 0.0
     )
     if is_5m_red:
         reasons.append(
-            f"Last 5-minute candle is red ({price_change_m5:+.1f}%) — active dump in progress"
+            f"Last 5-minute candle is red ({price_change_m5:+.1f}%) — waiting for green 5m momentum"
         )
 
     # Anti-FOMO 5m spike cap: reject single-candle vertical pumps (> +150% in 5 min).
@@ -329,10 +354,11 @@ def score_opportunity(token: dict) -> dict:
             f"5-min USD volume (${volume_5m:,.2f}) below minimum of ${MIN_VOLUME_5M_USD:,.2f}"
         )
 
-    # --- Volume acceleration: is 5-min activity >= half the expected hourly pace? ---
+    # --- Volume acceleration: is 5-min activity >= expected hourly pace? ---
     # Expected pace per 5 min = (buys_1h + sells_1h) / 12
     # We want: (buys_5m + sells_5m) / expected_pace >= MIN_5M_ACCELERATION
     is_volume_decelerating = False
+    acceleration_ratio = None
     if (
         buys_5m_int is not None and sells_5m_int is not None
         and trades > 0
@@ -340,12 +366,68 @@ def score_opportunity(token: dict) -> dict:
         expected_5m_pace = trades / 12.0
         actual_5m_trades = buys_5m_int + sells_5m_int
         acceleration_ratio = actual_5m_trades / expected_5m_pace if expected_5m_pace > 0 else 1.0
+        if acceleration_ratio >= 1.0:
+            score += 10
+            reasons.append(f"Accelerating 5m activity ({acceleration_ratio:.2f}x hourly pace)")
+        elif acceleration_ratio >= 0.5:
+            score += 5
         if acceleration_ratio < MIN_5M_ACCELERATION:
             is_volume_decelerating = True
             reasons.append(
                 f"5-min volume fading: {actual_5m_trades} trades vs expected pace of "
                 f"{expected_5m_pace:.0f}/5min (ratio: {acceleration_ratio:.2f}x, min: {MIN_5M_ACCELERATION}x)"
             )
+
+    # --- Early-momentum & watchlist delta signals ---
+    age_tier = classify_age_tier(token.get("age_minutes"))
+    if age_tier == "early_discovery" and liquidity >= MIN_LIQUIDITY_USD:
+        score += 8
+        reasons.append("Early discovery tier (3–30m)")
+    elif age_tier == "primary_observation":
+        score += 5
+    elif age_tier == "extended_observation":
+        # Extended tier (180-360m) requires stronger ongoing momentum
+        if acceleration_ratio is not None and acceleration_ratio < 0.75:
+            score -= 10
+            reasons.append("Extended age tier (180–360m) lacks strong momentum")
+
+    if price_change_m5 is not None and 0.0 <= price_change_m5 <= 35.0:
+        score += 8
+    elif price_change_m5 is not None and 35.0 < price_change_m5 <= 80.0:
+        score += 4
+
+    deltas = token.get("watchlist_deltas") or {}
+    if isinstance(deltas, dict) and deltas.get("observation_count", 0) >= 2:
+        v_growth = deltas.get("volume_5m_growth_pct")
+        b_growth = deltas.get("buyer_growth_pct")
+        m_growth = deltas.get("maker_growth_pct")
+        streak = int(deltas.get("momentum_streak") or 0)
+        if v_growth is not None and v_growth >= 15.0:
+            score += 10
+            reasons.append(f"Watchlist volume accelerating ({v_growth:+.1f}%)")
+        elif v_growth is not None and v_growth >= 5.0:
+            score += 5
+        if (b_growth is not None and b_growth > 10.0) or (m_growth is not None and m_growth > 10.0):
+            score += 8
+            reasons.append("Growing buyer participation across scans")
+        if streak >= 2:
+            score += 8
+            reasons.append(f"Consistent momentum streak ({streak} scans)")
+
+    # --- Anti-chase climax & uncertainty penalties ---
+    is_volume_climax_fading = (
+        price_change_1h is not None
+        and price_change_1h > 150.0
+        and acceleration_ratio is not None
+        and acceleration_ratio < 0.5
+    )
+    if is_volume_climax_fading:
+        score -= 15
+        reasons.append("Volume climax with fading 5m follow-through")
+
+    if token.get("onchain_available") is False:
+        score -= 5
+        reasons.append("On-chain verification unavailable (uncertainty penalty)")
 
     # Adaptive 1h buy/sell ratio:
     # Require >= 55% when 5m momentum is explicitly confirmed green + buy-led;
@@ -412,8 +494,28 @@ def score_opportunity(token: dict) -> dict:
             f"1h volume (${volume:,.2f}) below minimum of ${MIN_VOLUME_1H_USD:,.2f}"
         )
 
+    bounded_score = max(0, min(score, 100))
+    hard_block = (
+        extreme_volume_ratio
+        or is_down_trending
+        or is_extended_pump
+        or is_5m_fomo_spike
+        or (buy_ratio is not None and buy_ratio > MAX_BUY_RATIO)
+    )
+    if eligible:
+        ranking_tier = "ENTRY_READY"
+    elif not hard_block and bounded_score >= 45 and liquidity >= MIN_LIQUIDITY_USD:
+        ranking_tier = "DEVELOPING"
+    elif not hard_block and bounded_score >= 30 and liquidity >= MIN_LIQUIDITY_USD * 0.5:
+        ranking_tier = "WATCH"
+    else:
+        ranking_tier = "REJECTED"
+
     return {
-        "opportunity_score": min(score, 100),
+        "opportunity_score": bounded_score,
         "eligible_for_paper_trading": eligible,
+        "ranking_tier": ranking_tier,
+        "age_tier": age_tier,
+        "setup_type": setup_type,
         "reasons": reasons,
     }

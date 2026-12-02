@@ -7,6 +7,7 @@ import requests
 
 from rug_detector import check_rug_risk
 from market_history import MarketHistoryTracker
+from watchlist import TokenWatchlist, STAGE_ENTRY_READY
 from opportunity_scorer import (
     score_opportunity,
     MIN_LIQUIDITY_MC_RATIO_MIDCAP,
@@ -39,6 +40,7 @@ SCAN_ANALYTICS_PATH = os.path.join(
 
 LAST_SCAN_METRICS = {}
 history_tracker = MarketHistoryTracker()
+watchlist = TokenWatchlist()
 
 # Base/quote infrastructure mints to ignore if returned as a pool base token
 IGNORED_SOLANA_MINTS = {
@@ -50,8 +52,8 @@ IGNORED_SOLANA_MINTS = {
 MIN_LIQUIDITY_USD = 20000.0
 MIN_MARKET_CAP_USD = 75000.0
 MIN_LIQUIDITY_TO_MC_RATIO = 0.15
-MIN_TOKEN_AGE_MINUTES = 30
-MAX_TOKEN_AGE_MINUTES = 360  # 6 hours: Early Breakout (post-migration) window
+MIN_TOKEN_AGE_MINUTES = 3
+MAX_TOKEN_AGE_MINUTES = 1440  # Age tiers: 3-30m early, 30-180m primary, 180-1440m extended
 
 
 def to_float(value):
@@ -311,6 +313,18 @@ def scan_tokens(max_tokens=None):
             ds_profiles, extra_tokens, max_tokens=limit
         )
 
+        # Keep active watched tokens monitored across cycles even if they rotate off discovery feeds
+        discovered_addrs = {t["tokenAddress"] for t in tokens if t.get("tokenAddress")}
+        for w_rec in watchlist.get_ranked_candidates()[:15]:
+            w_addr = w_rec.get("token")
+            if w_addr and w_addr not in discovered_addrs and watchlist.can_observe(w_addr):
+                tokens.append({
+                    "tokenAddress": w_addr,
+                    "sources": w_rec.get("sources") or ["watchlist"],
+                    "source_count": max(1, int(w_rec.get("source_count") or 1)),
+                })
+                discovered_addrs.add(w_addr)
+
         print(
             f"\nFound {discovery_stats['unique_candidates']} unique Solana candidates "
             f"(overlap={discovery_stats['feed_overlap']}, feeds={discovery_stats['candidates_per_feed']}); "
@@ -326,6 +340,9 @@ def scan_tokens(max_tokens=None):
                 continue
 
             seen.add(address)
+
+            if not watchlist.can_observe(address):
+                continue
 
             try:
                 response = requests.get(
@@ -452,10 +469,25 @@ def scan_tokens(max_tokens=None):
                 }
 
                 tokens_evaluated += 1
+                base_token = pair.get("baseToken", {}) if isinstance(pair.get("baseToken"), dict) else {}
+                token_symbol = base_token.get("symbol", "UNKNOWN")
+                token_name = base_token.get("name", "Unknown")
+
                 history_tracker.record_snapshot(address, price, liquidity)
                 hist_ok, hist_reasons, hist_metrics = history_tracker.evaluate_candidate(
                     address, price, liquidity, min_liquidity_floor=MIN_LIQUIDITY_USD
                 )
+                watchlist.upsert_discovery(
+                    address,
+                    symbol=token_symbol,
+                    sources=token.get("sources", []),
+                    age_minutes=age_minutes,
+                )
+                wl_deltas = watchlist.compute_momentum_deltas(address)
+                market_data["age_minutes"] = age_minutes
+                market_data["setup_type"] = hist_metrics.get("setup_type", "early_momentum")
+                market_data["watchlist_deltas"] = wl_deltas
+
                 risk = check_rug_risk(market_data)
                 opportunity = score_opportunity(market_data)
                 if hist_reasons:
@@ -518,9 +550,36 @@ def scan_tokens(max_tokens=None):
                         elif "opportunity score below" in low:
                             rejection_counts["low_opp_score"] += 1
 
-                base_token = pair.get("baseToken", {}) if isinstance(pair.get("baseToken"), dict) else {}
-                token_symbol = base_token.get("symbol", "UNKNOWN")
-                token_name = base_token.get("name", "Unknown")
+                if risk.get("risk_level") != "LOW" or risk.get("trade_allowed") is not True:
+                    watchlist.mark_rejected(
+                        address,
+                        "rug_risk",
+                        permanent=(risk.get("risk_level") == "HIGH"),
+                    )
+                    wl_stage = "REJECTED"
+                else:
+                    wl_rec = watchlist.record_observation(
+                        address,
+                        {
+                            "symbol": token_symbol,
+                            "sources": token.get("sources", []),
+                            "age_minutes": age_minutes,
+                            "price": price,
+                            "liquidity": liquidity,
+                            "market_cap": market_cap,
+                            "volume_5m": volume_5m,
+                            "volume_1h": volume_1h,
+                            "buys_5m": buys_m5,
+                            "sells_5m": sells_m5,
+                            "buys_1h": buys_h1,
+                            "sells_1h": sells_h1,
+                            "risk_level": risk.get("risk_level"),
+                            "opp_score": opportunity.get("opportunity_score", 0),
+                            "setup_type": opportunity.get("setup_type"),
+                        },
+                        target_stage=STAGE_ENTRY_READY if paper_eligible else None,
+                    )
+                    wl_stage = wl_rec.get("stage")
 
                 results.append({
                     "address": address,
@@ -545,6 +604,8 @@ def scan_tokens(max_tokens=None):
                     "risk": risk,
                     "rugcheck_report": risk.get("report"),
                     "opportunity": opportunity,
+                    "watchlist_stage": wl_stage,
+                    "watchlist_deltas": wl_deltas,
                     "paper_eligible": paper_eligible,
                 })
 
@@ -573,6 +634,7 @@ def scan_tokens(max_tokens=None):
         reverse=True,
     )
 
+    watchlist.expire_stale(max_age_minutes=MAX_TOKEN_AGE_MINUTES)
     eligible_count = sum(1 for item in results if item.get("paper_eligible"))
     scan_duration = round(time.time() - scan_start, 2)
     LAST_SCAN_METRICS = {
@@ -581,11 +643,13 @@ def scan_tokens(max_tokens=None):
         "tokens_evaluated": tokens_evaluated,
         "eligible_opportunities": eligible_count,
         "rejection_counts": dict(rejection_counts),
+        "watchlist_stats": watchlist.get_lifecycle_stats(),
         "api_failures": api_failures,
         "scan_duration_sec": scan_duration,
     }
     _record_scan_analytics(LAST_SCAN_METRICS)
     history_tracker.save()
+    watchlist.save()
 
     print("\n===== RANKED TOKEN RESULTS =====")
 
