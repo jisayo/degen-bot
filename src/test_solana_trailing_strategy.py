@@ -287,6 +287,29 @@ class TestSolanaTrailingStopStrategy(unittest.TestCase):
         self.assertEqual(len(exits_drain), 1)
         self.assertIn("Liquidity deterioration exit", exits_drain[0]["reason"])
 
+    def test_post_tp2_tightens_moonbag_trailing_stop_and_profit_floor(self):
+        strategy = SolanaTrailingStopStrategy(
+            initial_stop_pct=0.20,
+            hard_stop_pct=0.25,
+            tp1_profit_lock_pct=0.15,
+            moonbag_trailing_stop_pct=0.10,
+        )
+        position = {
+            "token": "MOONBAG_LOCK",
+            "entry_price": 1.00,
+            "actual_entry_price": 1.00,
+            "highest_price": 2.00,
+            "quantity": 15.0,
+            "original_quantity": 100.0,
+            "first_take_profit_done": True,
+            "second_take_profit_done": True,
+        }
+        # Peak $2.00 with 10% moonbag trail -> stop trigger $1.80 (triggers at $1.78!)
+        exits = strategy.evaluate_and_update_positions([position], {"MOONBAG_LOCK": 1.78})
+        self.assertEqual(len(exits), 1)
+        self.assertAlmostEqual(position["stop_trigger_price"], 1.80, places=4)
+        self.assertIn("Trailing stop triggered", exits[0]["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

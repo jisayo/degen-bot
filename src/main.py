@@ -45,6 +45,10 @@ trailing_strategy = SolanaTrailingStopStrategy(
     initial_stop_pct=0.20,
     hard_stop_pct=0.25,
     enable_staged_tp=True,
+    tp1_fraction=0.60,
+    tp2_fraction=0.25,
+    tp1_profit_lock_pct=0.15,
+    moonbag_trailing_stop_pct=0.10,
 )
 
 

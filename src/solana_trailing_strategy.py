@@ -44,6 +44,7 @@ class SolanaTrailingStopStrategy:
         tp2_pct: float = SECOND_TAKE_PROFIT_PCT,
         tp2_fraction: float = SECOND_TAKE_PROFIT_FRACTION,
         tp1_profit_lock_pct: float = TP1_PROFIT_LOCK_PCT,
+        moonbag_trailing_stop_pct: Optional[float] = None,
         slippage_tolerance: float = SLIPPAGE_TOLERANCE_PCT,
         jito_executor: Optional[JitoBundleExecutor] = None,
     ):
@@ -57,6 +58,7 @@ class SolanaTrailingStopStrategy:
         self.tp2_pct = tp2_pct
         self.tp2_fraction = tp2_fraction
         self.tp1_profit_lock_pct = tp1_profit_lock_pct
+        self.moonbag_trailing_stop_pct = moonbag_trailing_stop_pct
         self.jito_executor = jito_executor or JitoBundleExecutor(
             slippage_tolerance=slippage_tolerance
         )
@@ -106,7 +108,7 @@ class SolanaTrailingStopStrategy:
         positions: List[Dict[str, Any]],
         live_prices: Dict[str, float],
         liquidity_map: Optional[Dict[str, float]] = None,
-        max_liquidity_drop_pct: float = 0.15,
+        max_liquidity_drop_pct: float = 0.12,
     ) -> List[Dict[str, Any]]:
         """
         Evaluates active positions against:
@@ -203,16 +205,24 @@ class SolanaTrailingStopStrategy:
             # Once token achieves >= +15% gain, ratchet the stop to trail 15% from post-activation peak.
             if self.initial_stop_pct is not None and new_peak < entry_price * 1.15:
                 stop_trigger_price = entry_price * (1.0 - self.initial_stop_pct)
+            elif position.get("second_take_profit_done") and self.moonbag_trailing_stop_pct is not None:
+                # Tighten trailing stop on the remaining moonbag after +100% TP2 when configured
+                stop_trigger_price = new_peak * (1.0 - self.moonbag_trailing_stop_pct)
             else:
                 stop_trigger_price = new_peak * (1.0 - self.trailing_stop_pct)
 
-            # Enforce fixed hard stop loss floor (e.g. -30% max from entry)
+            # Enforce fixed hard stop loss floor (e.g. -25% max from entry)
             if self.hard_stop_pct is not None:
                 hard_stop_price = entry_price * (1.0 - self.hard_stop_pct)
                 stop_trigger_price = max(stop_trigger_price, hard_stop_price)
 
-            # If TP1 was already taken, lock fixed break-even stop floor (entry_price)
-            if position.get("first_take_profit_done"):
+            # If TP1 was already taken, lock profit floor (and higher floor after TP2)
+            if position.get("second_take_profit_done"):
+                stop_trigger_price = max(
+                    stop_trigger_price,
+                    entry_price * max(1.25, 1.0 + self.tp1_profit_lock_pct),
+                )
+            elif position.get("first_take_profit_done"):
                 stop_trigger_price = max(
                     stop_trigger_price,
                     entry_price * (1.0 + self.tp1_profit_lock_pct),
