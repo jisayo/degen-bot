@@ -32,7 +32,7 @@ def to_float(value):
         return 0.0
 TIMEOUT = 15
 SCAN_INTERVAL = 60
-POSITION_POLL_INTERVAL = 15   # Fast loop: re-check open positions every 15 s
+POSITION_POLL_INTERVAL = 8    # Fast loop: re-check open positions every 8 s
 MAX_OPEN_POSITIONS = 3
 
 # Re-entrant lock so the fast position loop and the main scan cycle never

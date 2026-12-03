@@ -193,6 +193,31 @@ class TestRugDetector(unittest.TestCase):
         self.assertGreaterEqual(result["risk_score"], 75)
         self.assertTrue(any("Insider" in r for r in result["risks"]))
 
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "markets": [{"lp": {"lpLockedPct": 10.0}}],
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_unlocked_lp_blocks_trade(self, *_):
+        result = check_rug_risk(TOKEN)
+        self.assertFalse(result["trade_allowed"])
+        self.assertGreaterEqual(result["risk_score"], 75)
+        self.assertTrue(any("LP not sufficiently locked" in r for r in result["risks"]))
+
+    @patch("rug_detector.get_rugcheck_report", return_value={
+        "rugged": False,
+        "markets": [{"lp": {"lpLockedPct": 99.5}}],
+    })
+    @patch("rug_detector.summarise_risk", return_value={
+        "risk_score": 1, "risks": []
+    })
+    def test_locked_lp_allows_trade(self, *_):
+        result = check_rug_risk(TOKEN)
+        self.assertTrue(result["trade_allowed"])
+        self.assertEqual(result["risk_level"], "LOW")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -131,6 +131,23 @@ def check_rug_risk(token: dict) -> dict:
                 risks.append(f"RugCheck: Top 10 holders own {top10_sum:.1f}% of supply")
                 score = max(score, 70)
 
+        # LP lock/burn check: when RugCheck reports market LP lock %, require >= 95%
+        markets = report.get("markets")
+        if isinstance(markets, list) and markets:
+            lp_locked_pcts = []
+            for mkt in markets:
+                if not isinstance(mkt, dict):
+                    continue
+                lp = mkt.get("lp")
+                if isinstance(lp, dict) and lp.get("lpLockedPct") is not None:
+                    val = number(lp.get("lpLockedPct"))
+                    if val is not None:
+                        lp_locked_pcts.append(val)
+            if lp_locked_pcts and max(lp_locked_pcts) < 95.0:
+                max_locked = max(lp_locked_pcts)
+                risks.append(f"RugCheck: LP not sufficiently locked/burned ({max_locked:.1f}% < 95%)")
+                score = max(score, 75)
+
     except Exception as error:
         risks.append(f"RugCheck validation failed: {type(error).__name__}")
         score = 100
