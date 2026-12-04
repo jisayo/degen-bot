@@ -15,8 +15,8 @@ CONFIG_VERSION = os.getenv("BOT_CONFIG_VERSION", "early-breakout-v1")
 STARTING_BALANCE = 50.00
 MIN_TRADE_SIZE = 1.00
 
-TRADE_SIZE_PCT = round(0.25 / 3, 4)  # ~8.33% per slot ($4.17 on $50 base), 25% total risk across 3 slots
-DAILY_LOSS_LIMIT_PCT = 0.15         # Pause new entries if today's realized losses exceed 15%
+TRADE_SIZE_PCT = round(0.50 / 3, 4)  # ~16.67% per slot ($8.33 on $50 base), 50% total risk across 3 slots
+DAILY_LOSS_LIMIT_PCT = 0.50         # Pause new entries if today's realized losses exceed 50%
 FEE_RATE = 0.01
 SLIPPAGE_RATE = 0.01
 

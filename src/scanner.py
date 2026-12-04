@@ -2,6 +2,7 @@ import json
 import os
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import requests
 
@@ -21,7 +22,8 @@ GECKOTERMINAL_NEW_POOLS_URL = "https://api.geckoterminal.com/api/v2/networks/sol
 PAIR_URL = "https://api.dexscreener.com/token-pairs/v1/solana/{}"
 
 TIMEOUT = 15
-MAX_TOKENS = int(os.getenv("SCAN_MAX_TOKENS", "60"))
+MAX_TOKENS = int(os.getenv("SCAN_MAX_TOKENS", "100"))
+SCAN_WORKERS = int(os.getenv("SCAN_WORKERS", "5"))
 
 # Priority order for round-robin candidate selection:
 # genuinely new pools and fresh profiles first, then active boosts and trending pools.
@@ -332,25 +334,44 @@ def scan_tokens(max_tokens=None):
         )
 
         seen = set()
-
+        scan_candidates = []
         for token in tokens:
             address = token["tokenAddress"]
-
             if address in seen:
                 continue
-
             seen.add(address)
-
             if not watchlist.can_observe(address):
                 continue
+            scan_candidates.append(token)
+
+        def _fetch_pairs_for_address(addr):
+            try:
+                resp = requests.get(PAIR_URL.format(addr), timeout=TIMEOUT)
+                resp.raise_for_status()
+                return resp.json(), None
+            except (requests.RequestException, ValueError) as err:
+                return None, err
+
+        if len(scan_candidates) > 5 and SCAN_WORKERS > 1:
+            with ThreadPoolExecutor(max_workers=SCAN_WORKERS) as executor:
+                fetched_pairs = list(
+                    executor.map(
+                        _fetch_pairs_for_address,
+                        [t["tokenAddress"] for t in scan_candidates],
+                    )
+                )
+        else:
+            fetched_pairs = [
+                _fetch_pairs_for_address(t["tokenAddress"])
+                for t in scan_candidates
+            ]
+
+        for token, (pairs, fetch_err) in zip(scan_candidates, fetched_pairs):
+            address = token["tokenAddress"]
 
             try:
-                response = requests.get(
-                    PAIR_URL.format(address),
-                    timeout=TIMEOUT,
-                )
-                response.raise_for_status()
-                pairs = response.json()
+                if fetch_err is not None:
+                    raise fetch_err
 
                 if not isinstance(pairs, list) or not pairs:
                     print(f"{address}: No pair data; skipped.")

@@ -6,7 +6,7 @@ export default function StrategyConditionsCard() {
   const conditions = [
     {
       title: 'Multi-DEX Discovery & Age',
-      value: '3 – 1440 Min (Top 60 + Watchlist)',
+      value: '3 – 1440 Min (Top 100 + Watchlist)',
       description: 'Round-robin across 4 DEX feeds plus 15 active watchlist tokens (3–30m early, 30–180m primary, 180–1440m extended).',
       icon: Clock,
       color: 'text-purple-400',
@@ -62,8 +62,8 @@ export default function StrategyConditionsCard() {
     },
     {
       title: 'Risk Guard & Slot Limit',
-      value: '$4.17 / Slot (Max 3)',
-      description: 'Allocates 8.33% ($4.17) per trade, capping total risk at 25% ($12.50) across 3 slots.',
+      value: '$8.33 / Slot (Max 3)',
+      description: 'Allocates 16.67% ($8.33) per trade, capping total risk at 50% ($25.00) across 3 slots (50% daily loss limit).',
       icon: Lock,
       color: 'text-rose-400',
       badge: 'Risk Guard',
