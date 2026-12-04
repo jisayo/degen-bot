@@ -13,7 +13,7 @@ export default function ScannerPage() {
             <span>SOLANA TOKEN RADAR & SCANNER</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Real-time candidate discovery from DexScreener &bull; 1–5 min age filter &bull; RugCheck risk screening
+            Real-time candidate discovery across 4 DEX feeds &bull; 3&ndash;1440 min age window &bull; Watchlist &amp; RugCheck screening
           </p>
         </div>
 
@@ -27,23 +27,23 @@ export default function ScannerPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 font-mono text-xs">
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Age Window</span>
-          <div className="text-base font-bold text-zinc-100 mt-1">1 &ndash; 5 Minutes</div>
-          <span className="text-[10px] text-zinc-500">Ignores older seasoned pools</span>
+          <div className="text-base font-bold text-zinc-100 mt-1">3 &ndash; 1440 Min</div>
+          <span className="text-[10px] text-zinc-500">3–30m early, 30–180m primary, 180–1440m ext</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Min Liq / MC</span>
-          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 50%</div>
-          <span className="text-[10px] text-zinc-500">Prevents low liquidity traps</span>
+          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 15% (8% Early)</div>
+          <span className="text-[10px] text-zinc-500">&gt;= $20k Liq &amp; &gt;= $75k MC floor</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
-          <span className="text-zinc-400 uppercase text-[11px]">Min Trades</span>
-          <div className="text-base font-bold text-zinc-100 mt-1">20 Transactions</div>
-          <span className="text-[10px] text-zinc-500">Combined 1h buys + sells</span>
+          <span className="text-zinc-400 uppercase text-[11px]">Min Trades &amp; Vol</span>
+          <div className="text-base font-bold text-zinc-100 mt-1">&gt;= 50 (1h) / &gt;= 3 (5m)</div>
+          <span className="text-[10px] text-zinc-500">&gt;= $25k 1h vol + Early Momentum</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
-          <span className="text-zinc-400 uppercase text-[11px]">Rug Risk Filter</span>
-          <div className="text-base font-bold text-emerald-400 mt-1">LOW Risk Only</div>
-          <span className="text-[10px] text-zinc-500">Verified via RugCheck API</span>
+          <span className="text-zinc-400 uppercase text-[11px]">Rug &amp; LP Lock Filter</span>
+          <div className="text-base font-bold text-emerald-400 mt-1">LOW + &gt;= 95% LP Lock</div>
+          <span className="text-[10px] text-zinc-500">RugCheck + DumpDetector (&lt; 45) + Helius</span>
         </div>
       </div>
 
@@ -52,9 +52,9 @@ export default function ScannerPage() {
         <div className="w-12 h-12 rounded-full bg-purple-900/30 border border-purple-600/40 mx-auto flex items-center justify-center">
           <Radio className="w-6 h-6 text-purple-400 animate-pulse" />
         </div>
-        <h3 className="text-base font-bold text-white">Live Scanner Connected to DexScreener & RugCheck</h3>
+        <h3 className="text-base font-bold text-white">Live Parallel Scanner (Top 100 + Watchlist)</h3>
         <p className="text-xs text-zinc-400 max-w-lg mx-auto">
-          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>). When a newly minted Solana pool meets the 1-5m age window, liquidity criteria, and passes RugCheck verification, it is automatically routed to the paper trader.
+          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>), scanning up to 100 candidates across 4 DEX feeds plus 15 active watchlist tokens. Candidates passing Early Momentum, &gt;= 95% LP lock, DumpDetector (&lt; 45), and Helius verification are routed to the 8s fast-polling paper trader.
         </p>
         <div className="pt-2">
           <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-mono bg-purple-950 border border-purple-800 text-purple-300">

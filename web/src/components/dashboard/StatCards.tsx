@@ -55,7 +55,7 @@ export default function StatCards({ status, liveTrades = [] }: StatCardsProps) {
     {
       title: 'Active Open Positions',
       value: `${status?.openPositionsCount ?? 0} / ${status?.maxOpenPositions ?? 3}`,
-      subtext: '$4.17 / slot • 15% dynamic stop',
+      subtext: `${formatCurrency((balance * 0.5) / (status?.maxOpenPositions ?? 3))} / slot • 15% trail / 25% hard stop`,
       subtextColor: 'text-zinc-400',
       icon: Activity,
       glow: 'glow-purple',
