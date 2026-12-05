@@ -6,8 +6,8 @@ export default function StrategyConditionsCard() {
   const conditions = [
     {
       title: 'Multi-DEX Discovery & Age',
-      value: '3 – 1440 Min (Top 100 + Watchlist)',
-      description: 'Round-robin across 4 DEX feeds plus 15 active watchlist tokens (3–30m early, 30–180m primary, 180–1440m extended).',
+      value: '30s – 1440 Min (Top 100 + Watchlist)',
+      description: 'Round-robin across 5 DEX feeds (incl. PumpSwap) plus 15 active watchlist tokens (30s–30m early, 30–180m primary, 180–1440m ext).',
       icon: Clock,
       color: 'text-purple-400',
       badge: 'Active Gate',

@@ -430,7 +430,7 @@ class TestMultiDexDiscovery(unittest.TestCase):
                 make_profile("IN_WINDOW"),
                 make_profile("TOO_OLD"),
             ])),
-            Mock(json=Mock(return_value=[make_pair(address="TOO_YOUNG", age_minutes=2)])),
+            Mock(json=Mock(return_value=[make_pair(address="TOO_YOUNG", age_minutes=0.2)])),
             Mock(json=Mock(return_value=[make_pair(address="IN_WINDOW", age_minutes=60)])),
             Mock(json=Mock(return_value=[make_pair(address="TOO_OLD", age_minutes=1500)])),
         ]

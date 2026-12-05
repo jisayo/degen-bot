@@ -24,7 +24,7 @@ MULTI_SOURCE_BONUS = 5  # Score bonus when discovered on >= 2 independent feeds
 REQUIRE_GREEN_5M = True
 
 # Age tier thresholds (minutes)
-AGE_TIER_EARLY_MIN = 3.0
+AGE_TIER_EARLY_MIN = 0.5
 AGE_TIER_EARLY_MAX = 30.0
 AGE_TIER_PRIMARY_MAX = 180.0
 AGE_TIER_EXTENDED_MAX = 1440.0
@@ -382,7 +382,7 @@ def score_opportunity(token: dict) -> dict:
     age_tier = classify_age_tier(token.get("age_minutes"))
     if age_tier == "early_discovery" and liquidity >= MIN_LIQUIDITY_USD:
         score += 8
-        reasons.append("Early discovery tier (3–30m)")
+        reasons.append("Early discovery tier (0.5–30m)")
     elif age_tier == "primary_observation":
         score += 5
     elif age_tier == "extended_observation":
