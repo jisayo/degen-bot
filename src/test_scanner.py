@@ -470,15 +470,33 @@ class TestMultiDexDiscovery(unittest.TestCase):
             {"chainId": "solana", "tokenAddress": "BOOST_MINT_1"},
             {"chainId": "ethereum", "tokenAddress": "ETH_IGNORED"},
         ]
-        mock_get.side_effect = [
-            Mock(json=Mock(return_value=gecko_trending_payload)),
-            Mock(json=Mock(return_value=gecko_new_payload)),
-            Mock(json=Mock(return_value=boosts_payload)),
-        ]
+        def fake_get(url, timeout=None):
+            if "pumpswap/pools" in url:
+                return Mock(json=Mock(return_value={
+                    "data": [{"relationships": {"base_token": {"data": {"id": "solana_PUMPSWAP_1"}}}}]
+                }))
+            if "new_pools?page=1" in url:
+                return Mock(json=Mock(return_value=gecko_new_payload))
+            if "new_pools" in url:
+                return Mock(json=Mock(return_value={"data": []}))
+            if "trending_pools?page=1" in url:
+                return Mock(json=Mock(return_value=gecko_trending_payload))
+            if "trending_pools" in url:
+                return Mock(json=Mock(return_value={"data": []}))
+            if "token-boosts/top" in url:
+                return Mock(json=Mock(return_value=boosts_payload))
+            if "token-boosts/latest" in url:
+                return Mock(json=Mock(return_value=[{"chainId": "solana", "tokenAddress": "BOOST_LATEST_1"}]))
+            return Mock(json=Mock(return_value=[]))
+
+        mock_get.side_effect = fake_get
 
         tokens = fetch_extra_discovery_tokens()
         addresses = [t["tokenAddress"] for t in tokens]
-        self.assertEqual(addresses, ["GECKO_TREND_1", "GECKO_NEW_1", "BOOST_MINT_1"])
+        self.assertEqual(
+            set(addresses),
+            {"PUMPSWAP_1", "GECKO_NEW_1", "GECKO_TREND_1", "BOOST_MINT_1", "BOOST_LATEST_1"},
+        )
 
 
 if __name__ == "__main__":

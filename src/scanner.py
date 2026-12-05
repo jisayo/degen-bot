@@ -17,8 +17,12 @@ from opportunity_scorer import (
 
 API_URL = "https://api.dexscreener.com/token-profiles/latest/v1"
 BOOSTS_TOP_URL = "https://api.dexscreener.com/token-boosts/top/v1"
+BOOSTS_LATEST_URL = "https://api.dexscreener.com/token-boosts/latest/v1"
 GECKOTERMINAL_TRENDING_URL = "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools"
 GECKOTERMINAL_NEW_POOLS_URL = "https://api.geckoterminal.com/api/v2/networks/solana/new_pools"
+GECKOTERMINAL_PUMPSWAP_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/pumpswap/pools?page=1"
+GECKOTERMINAL_NEW_POOLS_PAGES = (1, 2, 3)
+GECKOTERMINAL_TRENDING_PAGES = (1, 2)
 PAIR_URL = "https://api.dexscreener.com/token-pairs/v1/solana/{}"
 
 TIMEOUT = 15
@@ -26,11 +30,15 @@ MAX_TOKENS = int(os.getenv("SCAN_MAX_TOKENS", "100"))
 SCAN_WORKERS = int(os.getenv("SCAN_WORKERS", "5"))
 
 # Priority order for round-robin candidate selection:
-# genuinely new pools and fresh profiles first, then active boosts and trending pools.
+# PumpSwap migrations and genuinely new pools first, then fresh profiles, boosts, and trending pools.
 FEED_PRIORITY_ORDER = (
+    "geckoterminal_pumpswap",
+    "geckoterminal_new_pools",
     "gecko_new_pools",
     "ds_profiles",
+    "dexscreener_boosts",
     "ds_boosts",
+    "geckoterminal_trending",
     "gecko_trending",
 )
 
@@ -114,46 +122,68 @@ def get_token_age_minutes(pair, now_ms=None):
         return None
 
 
-def fetch_extra_discovery_tokens():
-    """Fetch additional Solana token dicts from GeckoTerminal (trending + new pools) and DexScreener top boosts."""
-    extra_tokens = []
+def _parse_gecko_pools(payload, source_name):
+    """Extract Solana base token dicts from a GeckoTerminal pools payload."""
+    tokens = []
+    for pool in (payload.get("data") or []) if isinstance(payload, dict) else []:
+        rels = pool.get("relationships") or {}
+        base_id = ((rels.get("base_token") or {}).get("data") or {}).get("id", "")
+        if isinstance(base_id, str) and base_id.startswith("solana_"):
+            addr = base_id[len("solana_"):]
+            if addr and addr not in IGNORED_SOLANA_MINTS:
+                tokens.append({"chainId": "solana", "tokenAddress": addr, "source": source_name})
+    return tokens
 
-    # 1. GeckoTerminal Trending & New Solana Pools (covers Raydium, PumpSwap, Meteora, Orca)
-    for url, source_name in (
-        (GECKOTERMINAL_TRENDING_URL, "geckoterminal_trending"),
-        (GECKOTERMINAL_NEW_POOLS_URL, "geckoterminal_new_pools"),
-    ):
+
+def _parse_dexscreener_tokens(items, source_name):
+    """Extract Solana token dicts from a DexScreener list payload."""
+    if not isinstance(items, list):
+        return []
+    return [
+        {"chainId": "solana", "tokenAddress": item["tokenAddress"], "source": source_name}
+        for item in items
+        if (
+            isinstance(item, dict)
+            and item.get("chainId") == "solana"
+            and item.get("tokenAddress")
+            and item["tokenAddress"] not in IGNORED_SOLANA_MINTS
+        )
+    ]
+
+
+def fetch_extra_discovery_tokens():
+    """Fetch Solana discovery tokens in parallel from GeckoTerminal (trending, multi-page new pools, PumpSwap) and DexScreener boosts (top + latest)."""
+    feed_specs = [
+        (GECKOTERMINAL_PUMPSWAP_URL, "geckoterminal_pumpswap", "gecko"),
+        *[
+            (f"{GECKOTERMINAL_NEW_POOLS_URL}?page={page}", "geckoterminal_new_pools", "gecko")
+            for page in GECKOTERMINAL_NEW_POOLS_PAGES
+        ],
+        *[
+            (f"{GECKOTERMINAL_TRENDING_URL}?page={page}", "geckoterminal_trending", "gecko")
+            for page in GECKOTERMINAL_TRENDING_PAGES
+        ],
+        (BOOSTS_TOP_URL, "dexscreener_boosts", "dexscreener"),
+        (BOOSTS_LATEST_URL, "dexscreener_boosts", "dexscreener"),
+    ]
+
+    def _fetch_one(spec):
+        url, source_name, kind = spec
         try:
             resp = requests.get(url, timeout=TIMEOUT)
             resp.raise_for_status()
             payload = resp.json()
-            for pool in (payload.get("data") or []) if isinstance(payload, dict) else []:
-                rels = pool.get("relationships") or {}
-                base_id = ((rels.get("base_token") or {}).get("data") or {}).get("id", "")
-                if isinstance(base_id, str) and base_id.startswith("solana_"):
-                    addr = base_id[len("solana_"):]
-                    if addr and addr not in IGNORED_SOLANA_MINTS:
-                        extra_tokens.append({"chainId": "solana", "tokenAddress": addr, "source": source_name})
+            if kind == "gecko":
+                return _parse_gecko_pools(payload, source_name)
+            return _parse_dexscreener_tokens(payload, source_name)
         except (requests.RequestException, ValueError, TypeError) as error:
-            print(f"GeckoTerminal discovery warning ({source_name}): {error}")
+            print(f"Discovery feed warning ({source_name}): {error}")
+            return []
 
-    # 2. DexScreener Top Boosted Tokens
-    try:
-        resp = requests.get(BOOSTS_TOP_URL, timeout=TIMEOUT)
-        resp.raise_for_status()
-        boosts = resp.json()
-        if isinstance(boosts, list):
-            for item in boosts:
-                if (
-                    isinstance(item, dict)
-                    and item.get("chainId") == "solana"
-                    and item.get("tokenAddress")
-                    and item["tokenAddress"] not in IGNORED_SOLANA_MINTS
-                ):
-                    extra_tokens.append({"chainId": "solana", "tokenAddress": item["tokenAddress"], "source": "dexscreener_boosts"})
-    except (requests.RequestException, ValueError, TypeError) as error:
-        print(f"DexScreener boosts discovery warning: {error}")
-
+    extra_tokens = []
+    with ThreadPoolExecutor(max_workers=len(feed_specs)) as executor:
+        for batch in executor.map(_fetch_one, feed_specs):
+            extra_tokens.extend(batch)
     return extra_tokens
 
 
