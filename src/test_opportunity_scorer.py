@@ -430,11 +430,11 @@ class TestOpportunityScorer(unittest.TestCase):
         s2 = score_opportunity({**base, "source_count": 2})
         self.assertEqual(s2["opportunity_score"], s1["opportunity_score"] + 5)
 
-    def test_low_1h_volume_below_25k_is_rejected(self):
+    def test_low_1h_volume_below_15k_is_rejected(self):
         token = {
             "liquidity_usd": 25000,
             "market_cap_usd": 100000,
-            "volume_1h": 15000,
+            "volume_1h": 10000,
             "buys_1h": 40,
             "sells_1h": 20,
         }

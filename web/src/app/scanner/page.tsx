@@ -38,7 +38,7 @@ export default function ScannerPage() {
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Min Trades &amp; Vol</span>
           <div className="text-base font-bold text-zinc-100 mt-1">&gt;= 50 (1h) / &gt;= 3 (5m)</div>
-          <span className="text-[10px] text-zinc-500">&gt;= $25k 1h vol + Early Momentum</span>
+          <span className="text-[10px] text-zinc-500">&gt;= $15k 1h vol + Early Momentum</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Rug &amp; LP Lock Filter</span>

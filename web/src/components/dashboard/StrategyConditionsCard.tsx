@@ -31,7 +31,7 @@ export default function StrategyConditionsCard() {
     {
       title: 'Early Momentum & Order Flow',
       value: 'Early Momentum + 52–90% Buys',
-      description: 'Tracks multi-scan volume & buyer acceleration via Watchlist, ≥$25k 1h vol, ≥50 trades, Helius verified.',
+      description: 'Tracks multi-scan volume & buyer acceleration via Watchlist, ≥$15k 1h vol, ≥50 trades, Helius verified.',
       icon: TrendingUp,
       color: 'text-emerald-400',
       badge: 'Momentum Gate',
