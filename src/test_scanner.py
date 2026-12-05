@@ -432,7 +432,7 @@ class TestMultiDexDiscovery(unittest.TestCase):
             ])),
             Mock(json=Mock(return_value=[make_pair(address="TOO_YOUNG", age_minutes=0.2)])),
             Mock(json=Mock(return_value=[make_pair(address="IN_WINDOW", age_minutes=60)])),
-            Mock(json=Mock(return_value=[make_pair(address="TOO_OLD", age_minutes=1500)])),
+            Mock(json=Mock(return_value=[make_pair(address="TOO_OLD", age_minutes=5000)])),
         ]
         mock_risk.return_value = make_risk()
         mock_score.return_value = make_opportunity()

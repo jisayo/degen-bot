@@ -63,7 +63,7 @@ MIN_LIQUIDITY_USD = 20000.0
 MIN_MARKET_CAP_USD = 75000.0
 MIN_LIQUIDITY_TO_MC_RATIO = 0.15
 MIN_TOKEN_AGE_MINUTES = 0.5
-MAX_TOKEN_AGE_MINUTES = 1440  # Age tiers: 0.5-30m early, 30-180m primary, 180-1440m extended
+MAX_TOKEN_AGE_MINUTES = 4320  # 3 days; age tiers: 0.5-30m early, 30-180m primary, 180-4320m extended
 
 
 def to_float(value):
