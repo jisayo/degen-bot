@@ -483,6 +483,28 @@ class TestOpportunityScorer(unittest.TestCase):
         self.assertFalse(result["eligible_for_paper_trading"])
         self.assertTrue(any("anti-FOMO cap" in r for r in result["reasons"]))
 
+    def test_pullback_allowed_when_watchlist_confirms_volume_accel_and_20k_liq(self):
+        token = {
+            "liquidity_usd": 25000,
+            "market_cap_usd": 120000,
+            "volume_1h": 50000,
+            "buys_1h": 120,
+            "sells_1h": 60,
+            "price_change_1h": -4.0,
+            "price_change_m5": -5.0,
+            "buys_5m": 18,
+            "sells_5m": 10,
+            "volume_5m": 4000.0,
+            "watchlist_deltas": {
+                "observation_count": 3,
+                "volume_5m_growth_pct": 45.0,
+                "momentum_streak": 3,
+            },
+        }
+        result = score_opportunity(token)
+        self.assertTrue(result["eligible_for_paper_trading"])
+        self.assertTrue(any("1–2m pullback allowed" in r for r in result["reasons"]))
+
 
 if __name__ == "__main__":
     unittest.main()

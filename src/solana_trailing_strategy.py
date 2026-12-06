@@ -18,6 +18,8 @@ FIRST_TAKE_PROFIT_PCT = 0.50      # +50% TP1
 FIRST_TAKE_PROFIT_FRACTION = 0.50 # Sell 50% at TP1
 SECOND_TAKE_PROFIT_PCT = 1.00     # +100% TP2
 SECOND_TAKE_PROFIT_FRACTION = 0.25# Sell 25% at TP2 (leaving 25% moonbag)
+PRE_TP1_LOCK_TRIGGER_PCT = 0.25 # Tighten stop floor once trade reaches +25%
+PRE_TP1_PROFIT_LOCK_PCT = 0.10  # Lock at least +10% profit once +25% is reached
 TP1_PROFIT_LOCK_PCT = 0.00        # Fixed break-even stop floor once TP1 hits
 SLIPPAGE_TOLERANCE_PCT = 0.15     # 15% slippage tolerance for Jito-protected exit
 
@@ -108,14 +110,15 @@ class SolanaTrailingStopStrategy:
         positions: List[Dict[str, Any]],
         live_prices: Dict[str, float],
         liquidity_map: Optional[Dict[str, float]] = None,
-        max_liquidity_drop_pct: float = 0.12,
+        max_liquidity_drop_pct: float = 0.20,
+        max_initial_liquidity_drop_pct: float = 0.15,
     ) -> List[Dict[str, Any]]:
         """
         Evaluates active positions against:
         1. Staged Take-Profits: +50% (sell 50%), +100% (sell 25%).
         2. Initial Stop Buffer (20% buffer against entry whipsaw) + 25% hard stop floor.
-        3. Dynamic Trailing Stop (15% from peak once in profit, locked at break-even post-TP1).
-        4. Liquidity deterioration exit (>= 15% pool liquidity drop from entry).
+        3. Dynamic Trailing Stop (15% from peak once in profit, +10% lock at +25%, locked post-TP1).
+        4. Liquidity deterioration exit (>= 20% drop from peak LP or >= 15% drop from entry LP).
         """
         exits_to_execute = []
 
@@ -139,6 +142,21 @@ class SolanaTrailingStopStrategy:
                 elif prev_peak_liq <= 0 and entry_liq > 0:
                     position["peak_liquidity_usd"] = entry_liq
 
+                if entry_liq > 0 and 0 < live_liq <= entry_liq * (1.0 - max_initial_liquidity_drop_pct):
+                    init_drop_pct = ((entry_liq - live_liq) / entry_liq) * 100.0
+                    exits_to_execute.append({
+                        "token": token,
+                        "current_price": current_price,
+                        "post_activation_peak": max(float(position.get("highest_price", entry_price)), current_price),
+                        "quantity": float(position["quantity"]),
+                        "is_partial": False,
+                        "reason": (
+                            f"Liquidity deterioration exit: pool liquidity dropped {init_drop_pct:.1f}% "
+                            f"from entry (${entry_liq:,.0f} -> ${live_liq:,.0f})"
+                        ),
+                    })
+                    continue
+
                 if ref_peak_liq > 0 and 0 < live_liq <= ref_peak_liq * (1.0 - max_liquidity_drop_pct):
                     liq_drop_pct = ((ref_peak_liq - live_liq) / ref_peak_liq) * 100.0
                     exits_to_execute.append({
@@ -149,7 +167,7 @@ class SolanaTrailingStopStrategy:
                         "is_partial": False,
                         "reason": (
                             f"Liquidity deterioration exit: pool liquidity dropped {liq_drop_pct:.1f}% "
-                            f"(${ref_peak_liq:,.0f} -> ${live_liq:,.0f})"
+                            f"from peak (${ref_peak_liq:,.0f} -> ${live_liq:,.0f})"
                         ),
                     })
                     continue
@@ -216,7 +234,8 @@ class SolanaTrailingStopStrategy:
                 hard_stop_price = entry_price * (1.0 - self.hard_stop_pct)
                 stop_trigger_price = max(stop_trigger_price, hard_stop_price)
 
-            # If TP1 was already taken, lock profit floor (and higher floor after TP2)
+            # If TP1 was already taken, lock profit floor (and higher floor after TP2).
+            # Before TP1, once price reaches +25%, tighten stop floor to +10% (break-even+).
             if position.get("second_take_profit_done"):
                 stop_trigger_price = max(
                     stop_trigger_price,
@@ -226,6 +245,11 @@ class SolanaTrailingStopStrategy:
                 stop_trigger_price = max(
                     stop_trigger_price,
                     entry_price * (1.0 + self.tp1_profit_lock_pct),
+                )
+            elif new_peak >= entry_price * (1.0 + PRE_TP1_LOCK_TRIGGER_PCT):
+                stop_trigger_price = max(
+                    stop_trigger_price,
+                    entry_price * (1.0 + PRE_TP1_PROFIT_LOCK_PCT),
                 )
 
             position["stop_trigger_price"] = stop_trigger_price

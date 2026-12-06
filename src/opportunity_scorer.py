@@ -254,7 +254,20 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    is_down_trending = price_change_1h is not None and price_change_1h < 0.0
+    deltas = token.get("watchlist_deltas") or {}
+    watchlist_vol_accel = (
+        isinstance(deltas, dict)
+        and deltas.get("observation_count", 0) >= 2
+        and deltas.get("volume_5m_growth_pct") is not None
+        and deltas["volume_5m_growth_pct"] >= 15.0
+        and int(deltas.get("momentum_streak") or 0) >= 2
+    )
+    pullback_allowed = watchlist_vol_accel and liquidity >= MIN_LIQUIDITY_USD
+
+    is_down_trending = (
+        price_change_1h is not None
+        and price_change_1h < (-10.0 if pullback_allowed else 0.0)
+    )
     if is_down_trending:
         reasons.append(
             f"Negative 1-hour price change ({price_change_1h:+.1f}%) indicates down-trending asset"
@@ -281,17 +294,22 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Require the last 5-min candle to be green for early_momentum (pullback_continuation may consolidate).
+    # Require the last 5-min candle to be green for early_momentum, unless Watchlist confirms
+    # multi-scan volume acceleration + >= $20k Liq during a mild 1-2m pullback (up to -10%).
     setup_type = token.get("setup_type") or "early_momentum"
     is_5m_red = (
         REQUIRE_GREEN_5M
         and setup_type != "pullback_continuation"
         and price_change_m5 is not None
-        and price_change_m5 < 0.0
+        and price_change_m5 < (-10.0 if pullback_allowed else 0.0)
     )
     if is_5m_red:
         reasons.append(
             f"Last 5-minute candle is red ({price_change_m5:+.1f}%) — waiting for green 5m momentum"
+        )
+    elif pullback_allowed and price_change_m5 is not None and price_change_m5 < 0.0:
+        reasons.append(
+            f"1–2m pullback allowed ({price_change_m5:+.1f}% 5m) via Watchlist volume acceleration"
         )
 
     # Anti-FOMO 5m spike cap: reject single-candle vertical pumps (> +150% in 5 min).
@@ -396,7 +414,6 @@ def score_opportunity(token: dict) -> dict:
     elif price_change_m5 is not None and 35.0 < price_change_m5 <= 80.0:
         score += 4
 
-    deltas = token.get("watchlist_deltas") or {}
     if isinstance(deltas, dict) and deltas.get("observation_count", 0) >= 2:
         v_growth = deltas.get("volume_5m_growth_pct")
         b_growth = deltas.get("buyer_growth_pct")

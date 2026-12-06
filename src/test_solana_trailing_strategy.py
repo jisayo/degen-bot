@@ -310,6 +310,48 @@ class TestSolanaTrailingStopStrategy(unittest.TestCase):
         self.assertAlmostEqual(position["stop_trigger_price"], 1.80, places=4)
         self.assertIn("Trailing stop triggered", exits[0]["reason"])
 
+    def test_pre_tp1_25_pct_gain_locks_10_pct_floor(self):
+        strategy = SolanaTrailingStopStrategy(initial_stop_pct=0.20, hard_stop_pct=0.25)
+        position = {
+            "token": "PRE_TP1_LOCK",
+            "entry_price": 1.00,
+            "actual_entry_price": 1.00,
+            "highest_price": 1.25,
+            "quantity": 10.0,
+        }
+        # Reached +25% ($1.25) -> 15% trail would be $1.0625, but +10% floor raises stop to $1.10
+        exits_hold = strategy.evaluate_and_update_positions([position], {"PRE_TP1_LOCK": 1.12})
+        self.assertEqual(len(exits_hold), 0)
+        self.assertAlmostEqual(position["stop_trigger_price"], 1.10, places=4)
+
+        exits_hit = strategy.evaluate_and_update_positions([position], {"PRE_TP1_LOCK": 1.09})
+        self.assertEqual(len(exits_hit), 1)
+        self.assertIn("Trailing stop triggered", exits_hit[0]["reason"])
+
+    def test_13_pct_peak_lp_pullback_holds_while_15_pct_initial_lp_drop_exits(self):
+        strategy = SolanaTrailingStopStrategy()
+        position = {
+            "token": "LP_20_15",
+            "entry_price": 1.00,
+            "actual_entry_price": 1.00,
+            "highest_price": 1.15,
+            "entry_liquidity_usd": 40000.0,
+            "peak_liquidity_usd": 46000.0,
+            "quantity": 10.0,
+        }
+        # -13% from $46k peak = $40,020 (still above $40k entry and < 20% peak drop) -> HOLD
+        exits_hold = strategy.evaluate_and_update_positions(
+            [position], {"LP_20_15": 1.05}, liquidity_map={"LP_20_15": 40020.0}
+        )
+        self.assertEqual(len(exits_hold), 0)
+
+        # -15.5% from $40k initial entry = $33,800 -> EXIT
+        exits_init = strategy.evaluate_and_update_positions(
+            [position], {"LP_20_15": 1.02}, liquidity_map={"LP_20_15": 33800.0}
+        )
+        self.assertEqual(len(exits_init), 1)
+        self.assertIn("from entry", exits_init[0]["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()
