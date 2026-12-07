@@ -158,23 +158,25 @@ def _parse_dexscreener_tokens(items, source_name):
 def fetch_extra_discovery_tokens():
     """Fetch Solana discovery tokens in parallel from GeckoTerminal (trending, multi-page new pools, PumpSwap) and DexScreener boosts (top + latest)."""
     feed_specs = [
-        (GECKOTERMINAL_PUMPSWAP_URL, "geckoterminal_pumpswap", "gecko"),
-        (GECKOTERMINAL_RAYDIUM_URL, "geckoterminal_raydium", "gecko"),
-        (GECKOTERMINAL_METEORA_URL, "geckoterminal_meteora", "gecko"),
+        (GECKOTERMINAL_PUMPSWAP_URL, "geckoterminal_pumpswap", "gecko", 0.0),
+        (GECKOTERMINAL_RAYDIUM_URL, "geckoterminal_raydium", "gecko", 0.4),
+        (GECKOTERMINAL_METEORA_URL, "geckoterminal_meteora", "gecko", 0.8),
         *[
-            (f"{GECKOTERMINAL_NEW_POOLS_URL}?page={page}", "geckoterminal_new_pools", "gecko")
-            for page in GECKOTERMINAL_NEW_POOLS_PAGES
+            (f"{GECKOTERMINAL_NEW_POOLS_URL}?page={page}", "geckoterminal_new_pools", "gecko", 1.2 + idx * 0.4)
+            for idx, page in enumerate(GECKOTERMINAL_NEW_POOLS_PAGES)
         ],
         *[
-            (f"{GECKOTERMINAL_TRENDING_URL}?page={page}", "geckoterminal_trending", "gecko")
-            for page in GECKOTERMINAL_TRENDING_PAGES
+            (f"{GECKOTERMINAL_TRENDING_URL}?page={page}", "geckoterminal_trending", "gecko", 1.6 + idx * 0.4)
+            for idx, page in enumerate(GECKOTERMINAL_TRENDING_PAGES)
         ],
-        (BOOSTS_TOP_URL, "dexscreener_boosts", "dexscreener"),
-        (BOOSTS_LATEST_URL, "dexscreener_boosts", "dexscreener"),
+        (BOOSTS_TOP_URL, "dexscreener_boosts", "dexscreener", 0.0),
+        (BOOSTS_LATEST_URL, "dexscreener_boosts", "dexscreener", 0.0),
     ]
 
     def _fetch_one(spec):
-        url, source_name, kind = spec
+        url, source_name, kind, delay = spec
+        if delay > 0:
+            time.sleep(delay)
         try:
             resp = requests.get(url, timeout=TIMEOUT)
             resp.raise_for_status()
