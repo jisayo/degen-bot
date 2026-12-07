@@ -31,7 +31,7 @@ def to_float(value):
     except (TypeError, ValueError, OverflowError):
         return 0.0
 TIMEOUT = 15
-SCAN_INTERVAL = 30
+SCAN_INTERVAL = 45
 POSITION_POLL_INTERVAL = 3    # Fast loop: re-check open positions every 3 s
 MAX_OPEN_POSITIONS = 3
 

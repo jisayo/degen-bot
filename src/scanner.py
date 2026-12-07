@@ -23,8 +23,8 @@ GECKOTERMINAL_NEW_POOLS_URL = "https://api.geckoterminal.com/api/v2/networks/sol
 GECKOTERMINAL_PUMPSWAP_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/pumpswap/pools?page=1"
 GECKOTERMINAL_RAYDIUM_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/raydium/pools?page=1"
 GECKOTERMINAL_METEORA_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/meteora/pools?page=1"
-GECKOTERMINAL_NEW_POOLS_PAGES = (1, 2, 3)
-GECKOTERMINAL_TRENDING_PAGES = (1, 2)
+GECKOTERMINAL_NEW_POOLS_PAGES = (1,)
+GECKOTERMINAL_TRENDING_PAGES = (1,)
 PAIR_URL = "https://api.dexscreener.com/token-pairs/v1/solana/{}"
 
 TIMEOUT = 15

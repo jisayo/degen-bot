@@ -7,7 +7,7 @@ export default function StrategyConditionsCard() {
     {
       title: 'Multi-DEX Discovery & Age',
       value: '30s – 3 Days (Top 160 + Watchlist)',
-      description: 'Round-robin across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) every 30s plus 15 watchlist tokens (30s–30m / 30–180m / 180m–3d).',
+      description: 'Round-robin across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) every 45s plus 15 watchlist tokens (30s–30m / 30–180m / 180m–3d).',
       icon: Clock,
       color: 'text-purple-400',
       badge: 'Active Gate',

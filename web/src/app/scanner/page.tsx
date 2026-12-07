@@ -54,7 +54,7 @@ export default function ScannerPage() {
         </div>
         <h3 className="text-base font-bold text-white">Live Parallel Scanner (Top 160 + Watchlist)</h3>
         <p className="text-xs text-zinc-400 max-w-lg mx-auto">
-          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>), scanning up to 160 candidates every 30s across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) plus 15 active watchlist tokens. Candidates passing Early Momentum, &gt;= 95% LP lock, DumpDetector (&lt; 45), and Helius verification are routed to the 3s fast-polling paper trader.
+          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>), scanning up to 160 candidates every 45s across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) plus 15 active watchlist tokens. Candidates passing Early Momentum, &gt;= 95% LP lock, DumpDetector (&lt; 45), and Helius verification are routed to the 3s fast-polling paper trader.
         </p>
         <div className="pt-2">
           <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-mono bg-purple-950 border border-purple-800 text-purple-300">
