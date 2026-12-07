@@ -225,14 +225,14 @@ class TestOpportunityScorer(unittest.TestCase):
         result = score_opportunity(token)
         self.assertTrue(result["eligible_for_paper_trading"])
 
-    def test_extended_1h_pump_above_400_pct_is_rejected(self):
+    def test_extended_1h_pump_above_500_pct_is_rejected(self):
         token = {
             "liquidity_usd": 25000,
             "market_cap_usd": 50000,
             "volume_1h": 50000,
             "buys_1h": 40,
             "sells_1h": 20,
-            "price_change_1h": 450.0,
+            "price_change_1h": 550.0,
         }
         result = score_opportunity(token)
         self.assertFalse(result["eligible_for_paper_trading"])
@@ -504,6 +504,43 @@ class TestOpportunityScorer(unittest.TestCase):
         result = score_opportunity(token)
         self.assertTrue(result["eligible_for_paper_trading"])
         self.assertTrue(any("1–2m pullback allowed" in r for r in result["reasons"]))
+
+    def test_midcap_5_pct_liq_mc_floor_and_500_pct_1h_cap(self):
+        token = {
+            "liquidity_usd": 25000,
+            "market_cap_usd": 450000,  # 5.56% Liq/MC (>= 5% for >= $200k MC)
+            "volume_1h": 90000,
+            "buys_1h": 200,
+            "sells_1h": 100,
+            "price_change_1h": 450.0,  # <= 500% cap
+            "price_change_m5": 15.0,
+            "buys_5m": 25,
+            "sells_5m": 10,
+            "volume_5m": 6000.0,
+        }
+        result = score_opportunity(token)
+        self.assertTrue(result["eligible_for_paper_trading"])
+
+    def test_watchlist_pullback_allows_45_pct_5m_buy_share(self):
+        token = {
+            "liquidity_usd": 25000,
+            "market_cap_usd": 120000,
+            "volume_1h": 50000,
+            "buys_1h": 120,
+            "sells_1h": 60,
+            "price_change_1h": -3.0,
+            "price_change_m5": -4.0,
+            "buys_5m": 46,
+            "sells_5m": 54,  # 46% buys (>= 45% allowed during Watchlist pullback)
+            "volume_5m": 4000.0,
+            "watchlist_deltas": {
+                "observation_count": 3,
+                "volume_5m_growth_pct": 40.0,
+                "momentum_streak": 3,
+            },
+        }
+        result = score_opportunity(token)
+        self.assertTrue(result["eligible_for_paper_trading"])
 
 
 if __name__ == "__main__":

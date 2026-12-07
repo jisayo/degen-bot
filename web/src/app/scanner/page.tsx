@@ -32,7 +32,7 @@ export default function ScannerPage() {
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Min Liq / MC</span>
-          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 15% (8% Early)</div>
+          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 15% (5% &gt;=$200k)</div>
           <span className="text-[10px] text-zinc-500">&gt;= $20k Liq &amp; &gt;= $75k MC floor</span>
         </div>
         <div className="terminal-card rounded-xl p-4">

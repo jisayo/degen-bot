@@ -4,7 +4,7 @@ MIN_OPPORTUNITY_SCORE = 50
 MIN_LIQUIDITY_USD = 20000.0
 MIN_MARKET_CAP_USD = 75000.0
 MIN_LIQUIDITY_MC_RATIO = 0.15
-MIN_LIQUIDITY_MC_RATIO_MIDCAP = 0.08  # Adaptive floor for >= $200k MC tokens
+MIN_LIQUIDITY_MC_RATIO_MIDCAP = 0.05  # Adaptive floor for >= $200k MC tokens
 MIDCAP_THRESHOLD_USD = 200000.0
 MIN_TRADES = 50
 MIN_VOLUME_1H_USD = 15000.0
@@ -58,8 +58,8 @@ MIN_5M_BUYS = 3
 MIN_VOLUME_5M_USD = 500.0
 
 # Reject if price already pumped more than this % in the last hour.
-# Entering after a 300%+ 1h move almost always means buying the top.
-MAX_PUMP_1H_PCT = 300.0
+# Entering after a 500%+ 1h move almost always means buying the top.
+MAX_PUMP_1H_PCT = 500.0
 
 # Anti-FOMO 5-minute spike cap: avoid buying after a vertical +150% 5m candle.
 MAX_PUMP_5M_PCT = 150.0
@@ -217,7 +217,7 @@ def score_opportunity(token: dict) -> dict:
         score += MULTI_SOURCE_BONUS
         reasons.append(f"Multi-feed confirmation ({source_count} sources)")
 
-    # Adaptive liquidity/MC ratio: >= 15% for < $200k MC, >= 8% for >= $200k MC
+    # Adaptive liquidity/MC ratio: >= 15% for < $200k MC, >= 5% for >= $200k MC
     required_liq_mc_ratio = (
         MIN_LIQUIDITY_MC_RATIO_MIDCAP
         if market_cap >= MIDCAP_THRESHOLD_USD
@@ -339,12 +339,15 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Require net buy dominance in the last 5 minutes.
+    # Require net buy dominance in the last 5 minutes, or >= 45% 5m buys during a Watchlist-confirmed pullback.
+    total_5m_txns = (buys_5m_int + sells_5m_int) if (buys_5m_int is not None and sells_5m_int is not None) else 0
     is_5m_sell_dominated = (
         REQUIRE_5M_BUY_DOMINANCE
         and buys_5m_int is not None
         and sells_5m_int is not None
-        and buys_5m_int <= sells_5m_int
+        and (
+            (buys_5m_int / total_5m_txns < 0.45 if (pullback_allowed and total_5m_txns > 0) else buys_5m_int <= sells_5m_int)
+        )
     )
     if is_5m_sell_dominated:
         reasons.append(

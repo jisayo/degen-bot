@@ -22,7 +22,7 @@ export default function StrategyConditionsCard() {
     },
     {
       title: 'Liquidity / MC Ratio',
-      value: '≥ 15% of MC',
+      value: '≥ 15% (5% ≥ $200k MC)',
       description: 'Standard health ratio for active Solana DEX memecoin pools.',
       icon: DollarSign,
       color: 'text-cyan-400',
