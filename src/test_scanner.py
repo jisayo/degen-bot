@@ -475,6 +475,14 @@ class TestMultiDexDiscovery(unittest.TestCase):
                 return Mock(json=Mock(return_value={
                     "data": [{"relationships": {"base_token": {"data": {"id": "solana_PUMPSWAP_1"}}}}]
                 }))
+            if "raydium/pools" in url:
+                return Mock(json=Mock(return_value={
+                    "data": [{"relationships": {"base_token": {"data": {"id": "solana_RAYDIUM_1"}}}}]
+                }))
+            if "meteora/pools" in url:
+                return Mock(json=Mock(return_value={
+                    "data": [{"relationships": {"base_token": {"data": {"id": "solana_METEORA_1"}}}}]
+                }))
             if "new_pools?page=1" in url:
                 return Mock(json=Mock(return_value=gecko_new_payload))
             if "new_pools" in url:
@@ -495,7 +503,7 @@ class TestMultiDexDiscovery(unittest.TestCase):
         addresses = [t["tokenAddress"] for t in tokens]
         self.assertEqual(
             set(addresses),
-            {"PUMPSWAP_1", "GECKO_NEW_1", "GECKO_TREND_1", "BOOST_MINT_1", "BOOST_LATEST_1"},
+            {"PUMPSWAP_1", "RAYDIUM_1", "METEORA_1", "GECKO_NEW_1", "GECKO_TREND_1", "BOOST_MINT_1", "BOOST_LATEST_1"},
         )
 
 

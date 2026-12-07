@@ -21,20 +21,24 @@ BOOSTS_LATEST_URL = "https://api.dexscreener.com/token-boosts/latest/v1"
 GECKOTERMINAL_TRENDING_URL = "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools"
 GECKOTERMINAL_NEW_POOLS_URL = "https://api.geckoterminal.com/api/v2/networks/solana/new_pools"
 GECKOTERMINAL_PUMPSWAP_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/pumpswap/pools?page=1"
+GECKOTERMINAL_RAYDIUM_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/raydium/pools?page=1"
+GECKOTERMINAL_METEORA_URL = "https://api.geckoterminal.com/api/v2/networks/solana/dexes/meteora/pools?page=1"
 GECKOTERMINAL_NEW_POOLS_PAGES = (1, 2, 3)
 GECKOTERMINAL_TRENDING_PAGES = (1, 2)
 PAIR_URL = "https://api.dexscreener.com/token-pairs/v1/solana/{}"
 
 TIMEOUT = 15
-MAX_TOKENS = int(os.getenv("SCAN_MAX_TOKENS", "100"))
-SCAN_WORKERS = int(os.getenv("SCAN_WORKERS", "5"))
+MAX_TOKENS = int(os.getenv("SCAN_MAX_TOKENS", "160"))
+SCAN_WORKERS = int(os.getenv("SCAN_WORKERS", "8"))
 
 # Priority order for round-robin candidate selection:
-# PumpSwap migrations and genuinely new pools first, then fresh profiles, boosts, and trending pools.
+# PumpSwap/Raydium/Meteora migrations and genuinely new pools first, then profiles, boosts, and trending pools.
 FEED_PRIORITY_ORDER = (
     "geckoterminal_pumpswap",
     "geckoterminal_new_pools",
     "gecko_new_pools",
+    "geckoterminal_raydium",
+    "geckoterminal_meteora",
     "ds_profiles",
     "dexscreener_boosts",
     "ds_boosts",
@@ -155,6 +159,8 @@ def fetch_extra_discovery_tokens():
     """Fetch Solana discovery tokens in parallel from GeckoTerminal (trending, multi-page new pools, PumpSwap) and DexScreener boosts (top + latest)."""
     feed_specs = [
         (GECKOTERMINAL_PUMPSWAP_URL, "geckoterminal_pumpswap", "gecko"),
+        (GECKOTERMINAL_RAYDIUM_URL, "geckoterminal_raydium", "gecko"),
+        (GECKOTERMINAL_METEORA_URL, "geckoterminal_meteora", "gecko"),
         *[
             (f"{GECKOTERMINAL_NEW_POOLS_URL}?page={page}", "geckoterminal_new_pools", "gecko")
             for page in GECKOTERMINAL_NEW_POOLS_PAGES

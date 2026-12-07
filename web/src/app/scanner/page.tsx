@@ -13,7 +13,7 @@ export default function ScannerPage() {
             <span>SOLANA TOKEN RADAR & SCANNER</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Real-time candidate discovery across 5 DEX feeds &bull; 30s&ndash;3d age window &bull; Watchlist &amp; RugCheck screening
+            Real-time candidate discovery across 7 DEX feeds &bull; 30s&ndash;3d age window &bull; Watchlist &amp; RugCheck screening
           </p>
         </div>
 
@@ -52,9 +52,9 @@ export default function ScannerPage() {
         <div className="w-12 h-12 rounded-full bg-purple-900/30 border border-purple-600/40 mx-auto flex items-center justify-center">
           <Radio className="w-6 h-6 text-purple-400 animate-pulse" />
         </div>
-        <h3 className="text-base font-bold text-white">Live Parallel Scanner (Top 100 + Watchlist)</h3>
+        <h3 className="text-base font-bold text-white">Live Parallel Scanner (Top 160 + Watchlist)</h3>
         <p className="text-xs text-zinc-400 max-w-lg mx-auto">
-          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>), scanning up to 100 candidates across 5 DEX feeds (incl. PumpSwap) plus 15 active watchlist tokens. Candidates passing Early Momentum, &gt;= 95% LP lock, DumpDetector (&lt; 45), and Helius verification are routed to the 3s fast-polling paper trader.
+          The scanner runs inside the background Python bot loop (<code className="text-purple-300">src/main.py</code>), scanning up to 160 candidates every 30s across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) plus 15 active watchlist tokens. Candidates passing Early Momentum, &gt;= 95% LP lock, DumpDetector (&lt; 45), and Helius verification are routed to the 3s fast-polling paper trader.
         </p>
         <div className="pt-2">
           <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-mono bg-purple-950 border border-purple-800 text-purple-300">
