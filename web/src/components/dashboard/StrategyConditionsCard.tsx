@@ -47,7 +47,7 @@ export default function StrategyConditionsCard() {
     {
       title: 'Staged TP & 25% Hard Stop',
       value: 'TP (+50%/+100%) + 20%/15% LP',
-      description: '+25% locks +10%, +50% sells 60% (+15% floor), +100% sells 25%, 15% moonbag (10% trail). 20% peak / 15% initial LP exit.',
+      description: '+25% locks +10%, +50% sells 40% (+15% floor), +100% sells 25%, 35% moonbag (15% trail). 20% peak / 15% initial LP exit.',
       icon: Target,
       color: 'text-amber-400',
       badge: 'Dynamic Exit',

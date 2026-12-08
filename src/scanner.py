@@ -9,6 +9,7 @@ import requests
 from rug_detector import check_rug_risk
 from market_history import MarketHistoryTracker
 from watchlist import TokenWatchlist, STAGE_ENTRY_READY
+from ws_discovery import ws_discovery
 from opportunity_scorer import (
     score_opportunity,
     MIN_LIQUIDITY_MC_RATIO_MIDCAP,
@@ -34,6 +35,7 @@ SCAN_WORKERS = int(os.getenv("SCAN_WORKERS", "8"))
 # Priority order for round-robin candidate selection:
 # PumpSwap/Raydium/Meteora migrations and genuinely new pools first, then profiles, boosts, and trending pools.
 FEED_PRIORITY_ORDER = (
+    "helius_ws",
     "geckoterminal_pumpswap",
     "geckoterminal_new_pools",
     "gecko_new_pools",
@@ -188,7 +190,7 @@ def fetch_extra_discovery_tokens():
             print(f"Discovery feed warning ({source_name}): {error}")
             return []
 
-    extra_tokens = []
+    extra_tokens = list(ws_discovery.get_recent_tokens())
     with ThreadPoolExecutor(max_workers=len(feed_specs)) as executor:
         for batch in executor.map(_fetch_one, feed_specs):
             extra_tokens.extend(batch)

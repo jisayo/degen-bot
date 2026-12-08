@@ -14,6 +14,7 @@ from paper_trader import (
 )
 from dump_observer import observer
 from helius_analyzer import analyze_onchain_activity
+from ws_discovery import ws_discovery
 from rejected_tracker import record_rejected_tokens, update_rejected_outcomes
 from solana_trailing_strategy import SolanaTrailingStopStrategy
 from telegram_notifier import (
@@ -45,10 +46,10 @@ trailing_strategy = SolanaTrailingStopStrategy(
     initial_stop_pct=0.20,
     hard_stop_pct=0.25,
     enable_staged_tp=True,
-    tp1_fraction=0.60,
+    tp1_fraction=0.40,
     tp2_fraction=0.25,
     tp1_profit_lock_pct=0.15,
-    moonbag_trailing_stop_pct=0.10,
+    moonbag_trailing_stop_pct=0.15,
 )
 
 
@@ -321,6 +322,7 @@ def main():
     # It will be killed automatically when the main process exits.
     watcher = threading.Thread(target=position_watcher, daemon=True, name="FastPoller")
     watcher.start()
+    ws_discovery.start()
 
     while True:
         try:
