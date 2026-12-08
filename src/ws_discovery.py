@@ -148,6 +148,13 @@ class WSPoolDiscovery:
     def start(self) -> bool:
         """Start the background WebSocket listener if HELIUS_API_KEY is configured."""
         if not self.api_key:
+            try:
+                from dotenv import load_dotenv
+                load_dotenv()
+            except Exception:
+                pass
+            self.api_key = os.getenv("HELIUS_API_KEY", "").strip()
+        if not self.api_key:
             print("[HeliusWS] HELIUS_API_KEY not set; WebSocket discovery disabled.")
             return False
         if self._thread and self._thread.is_alive():
