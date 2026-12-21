@@ -13,7 +13,7 @@ export default function ScannerPage() {
             <span>SOLANA TOKEN RADAR & SCANNER</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Real-time candidate discovery across 7 DEX feeds &bull; 30s&ndash;3d age window &bull; Watchlist &amp; RugCheck screening
+            Real-time candidate discovery across 7 DEX feeds &bull; 3&ndash;1440m age window &bull; Watchlist &amp; RugCheck screening
           </p>
         </div>
 
@@ -27,18 +27,18 @@ export default function ScannerPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 font-mono text-xs">
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Age Window</span>
-          <div className="text-base font-bold text-zinc-100 mt-1">30s &ndash; 3 Days</div>
-          <span className="text-[10px] text-zinc-500">30s–30m early, 30–180m primary, 180m–3d ext</span>
+          <div className="text-base font-bold text-zinc-100 mt-1">3 &ndash; 1440 Min</div>
+          <span className="text-[10px] text-zinc-500">3–30m early, 30–180m primary, 180–1440m ext</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Min Liq / MC</span>
-          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 15% (5% &gt;=$200k)</div>
+          <div className="text-base font-bold text-purple-300 mt-1">&gt;= 15% (8% &gt;=$200k)</div>
           <span className="text-[10px] text-zinc-500">&gt;= $20k Liq &amp; &gt;= $75k MC floor</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Min Trades &amp; Vol</span>
           <div className="text-base font-bold text-zinc-100 mt-1">&gt;= 50 (1h) / &gt;= 3 (5m)</div>
-          <span className="text-[10px] text-zinc-500">&gt;= $15k 1h vol + Early Momentum</span>
+          <span className="text-[10px] text-zinc-500">&gt;= $25k 1h vol + Early Momentum</span>
         </div>
         <div className="terminal-card rounded-xl p-4">
           <span className="text-zinc-400 uppercase text-[11px]">Rug &amp; LP Lock Filter</span>

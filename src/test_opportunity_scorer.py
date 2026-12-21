@@ -483,7 +483,7 @@ class TestOpportunityScorer(unittest.TestCase):
         self.assertFalse(result["eligible_for_paper_trading"])
         self.assertTrue(any("anti-FOMO cap" in r for r in result["reasons"]))
 
-    def test_pullback_allowed_when_watchlist_confirms_volume_accel_and_20k_liq(self):
+    def test_pullback_rejected_without_green_5m_and_positive_1h(self):
         token = {
             "liquidity_usd": 25000,
             "market_cap_usd": 120000,
@@ -502,36 +502,35 @@ class TestOpportunityScorer(unittest.TestCase):
             },
         }
         result = score_opportunity(token)
-        self.assertTrue(result["eligible_for_paper_trading"])
-        self.assertTrue(any("1–2m pullback allowed" in r for r in result["reasons"]))
+        self.assertFalse(result["eligible_for_paper_trading"])
 
-    def test_midcap_5_pct_liq_mc_floor_and_500_pct_1h_cap(self):
+    def test_midcap_below_8_pct_liq_mc_or_above_300_pct_1h_rejected(self):
         token = {
             "liquidity_usd": 25000,
-            "market_cap_usd": 450000,  # 5.56% Liq/MC (>= 5% for >= $200k MC)
+            "market_cap_usd": 450000,  # 5.56% Liq/MC (< 8% floor)
             "volume_1h": 90000,
             "buys_1h": 200,
             "sells_1h": 100,
-            "price_change_1h": 450.0,  # <= 500% cap
+            "price_change_1h": 450.0,  # > 300% cap
             "price_change_m5": 15.0,
             "buys_5m": 25,
             "sells_5m": 10,
             "volume_5m": 6000.0,
         }
         result = score_opportunity(token)
-        self.assertTrue(result["eligible_for_paper_trading"])
+        self.assertFalse(result["eligible_for_paper_trading"])
 
-    def test_watchlist_pullback_allows_45_pct_5m_buy_share(self):
+    def test_5m_sell_dominated_rejected_even_with_watchlist_deltas(self):
         token = {
             "liquidity_usd": 25000,
             "market_cap_usd": 120000,
             "volume_1h": 50000,
             "buys_1h": 120,
             "sells_1h": 60,
-            "price_change_1h": -3.0,
-            "price_change_m5": -4.0,
+            "price_change_1h": 5.0,
+            "price_change_m5": 2.0,
             "buys_5m": 46,
-            "sells_5m": 54,  # 46% buys (>= 45% allowed during Watchlist pullback)
+            "sells_5m": 54,
             "volume_5m": 4000.0,
             "watchlist_deltas": {
                 "observation_count": 3,
@@ -540,7 +539,7 @@ class TestOpportunityScorer(unittest.TestCase):
             },
         }
         result = score_opportunity(token)
-        self.assertTrue(result["eligible_for_paper_trading"])
+        self.assertFalse(result["eligible_for_paper_trading"])
 
 
 if __name__ == "__main__":

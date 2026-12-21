@@ -6,8 +6,8 @@ export default function StrategyConditionsCard() {
   const conditions = [
     {
       title: 'Multi-DEX Discovery & Age',
-      value: '30s – 3 Days (Top 160 + Watchlist)',
-      description: 'Round-robin across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) every 45s plus 15 watchlist tokens (30s–30m / 30–180m / 180m–3d).',
+      value: '3 – 1440 Min (Top 160 + Watchlist)',
+      description: 'Round-robin across 7 DEX feeds (incl. PumpSwap, Raydium, Meteora) every 45s plus 15 watchlist tokens (3–30m / 30–180m / 180–1440m).',
       icon: Clock,
       color: 'text-purple-400',
       badge: 'Active Gate',
@@ -22,7 +22,7 @@ export default function StrategyConditionsCard() {
     },
     {
       title: 'Liquidity / MC Ratio',
-      value: '≥ 15% (5% ≥ $200k MC)',
+      value: '≥ 15% (8% ≥ $200k MC)',
       description: 'Standard health ratio for active Solana DEX memecoin pools.',
       icon: DollarSign,
       color: 'text-cyan-400',
@@ -31,7 +31,7 @@ export default function StrategyConditionsCard() {
     {
       title: 'Early Momentum & Order Flow',
       value: 'Early Momentum + 52–90% Buys',
-      description: 'Tracks multi-scan volume & buyer acceleration via Watchlist, ≥$15k 1h vol, ≥50 trades, Helius verified.',
+      description: 'Tracks multi-scan volume & buyer acceleration via Watchlist, ≥$25k 1h vol, ≥50 trades, Helius verified.',
       icon: TrendingUp,
       color: 'text-emerald-400',
       badge: 'Momentum Gate',

@@ -4,10 +4,10 @@ MIN_OPPORTUNITY_SCORE = 50
 MIN_LIQUIDITY_USD = 20000.0
 MIN_MARKET_CAP_USD = 75000.0
 MIN_LIQUIDITY_MC_RATIO = 0.15
-MIN_LIQUIDITY_MC_RATIO_MIDCAP = 0.05  # Adaptive floor for >= $200k MC tokens
+MIN_LIQUIDITY_MC_RATIO_MIDCAP = 0.08  # Adaptive floor for >= $200k MC tokens
 MIDCAP_THRESHOLD_USD = 200000.0
 MIN_TRADES = 50
-MIN_VOLUME_1H_USD = 15000.0
+MIN_VOLUME_1H_USD = 25000.0
 MAX_VOLUME_LIQUIDITY_RATIO = 10.0
 MAX_VOLUME_LIQUIDITY_RATIO_DEEP = 20.0  # Allowed turnover for >= $20k liquidity pools
 MIN_BUY_RATIO = 0.52  # Minimum 52% buy-to-sell ratio
@@ -24,10 +24,10 @@ MULTI_SOURCE_BONUS = 5  # Score bonus when discovered on >= 2 independent feeds
 REQUIRE_GREEN_5M = True
 
 # Age tier thresholds (minutes)
-AGE_TIER_EARLY_MIN = 0.5
+AGE_TIER_EARLY_MIN = 3.0
 AGE_TIER_EARLY_MAX = 30.0
 AGE_TIER_PRIMARY_MAX = 180.0
-AGE_TIER_EXTENDED_MAX = 4320.0
+AGE_TIER_EXTENDED_MAX = 1440.0
 
 
 def classify_age_tier(age_minutes):
@@ -58,8 +58,8 @@ MIN_5M_BUYS = 3
 MIN_VOLUME_5M_USD = 500.0
 
 # Reject if price already pumped more than this % in the last hour.
-# Entering after a 500%+ 1h move almost always means buying the top.
-MAX_PUMP_1H_PCT = 500.0
+# Entering after a 300%+ 1h move almost always means buying the top.
+MAX_PUMP_1H_PCT = 300.0
 
 # Anti-FOMO 5-minute spike cap: avoid buying after a vertical +150% 5m candle.
 MAX_PUMP_5M_PCT = 150.0
@@ -217,7 +217,7 @@ def score_opportunity(token: dict) -> dict:
         score += MULTI_SOURCE_BONUS
         reasons.append(f"Multi-feed confirmation ({source_count} sources)")
 
-    # Adaptive liquidity/MC ratio: >= 15% for < $200k MC, >= 5% for >= $200k MC
+    # Adaptive liquidity/MC ratio: >= 15% for < $200k MC, >= 8% for >= $200k MC
     required_liq_mc_ratio = (
         MIN_LIQUIDITY_MC_RATIO_MIDCAP
         if market_cap >= MIDCAP_THRESHOLD_USD
@@ -255,19 +255,7 @@ def score_opportunity(token: dict) -> dict:
             pass
 
     deltas = token.get("watchlist_deltas") or {}
-    watchlist_vol_accel = (
-        isinstance(deltas, dict)
-        and deltas.get("observation_count", 0) >= 2
-        and deltas.get("volume_5m_growth_pct") is not None
-        and deltas["volume_5m_growth_pct"] >= 15.0
-        and int(deltas.get("momentum_streak") or 0) >= 2
-    )
-    pullback_allowed = watchlist_vol_accel and liquidity >= MIN_LIQUIDITY_USD
-
-    is_down_trending = (
-        price_change_1h is not None
-        and price_change_1h < (-10.0 if pullback_allowed else 0.0)
-    )
+    is_down_trending = price_change_1h is not None and price_change_1h < 0.0
     if is_down_trending:
         reasons.append(
             f"Negative 1-hour price change ({price_change_1h:+.1f}%) indicates down-trending asset"
@@ -294,22 +282,17 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Require the last 5-min candle to be green for early_momentum, unless Watchlist confirms
-    # multi-scan volume acceleration + >= $20k Liq during a mild 1-2m pullback (up to -10%).
+    # Require the last 5-min candle to be green for early_momentum (pullback_continuation may consolidate).
     setup_type = token.get("setup_type") or "early_momentum"
     is_5m_red = (
         REQUIRE_GREEN_5M
         and setup_type != "pullback_continuation"
         and price_change_m5 is not None
-        and price_change_m5 < (-10.0 if pullback_allowed else 0.0)
+        and price_change_m5 < 0.0
     )
     if is_5m_red:
         reasons.append(
             f"Last 5-minute candle is red ({price_change_m5:+.1f}%) — waiting for green 5m momentum"
-        )
-    elif pullback_allowed and price_change_m5 is not None and price_change_m5 < 0.0:
-        reasons.append(
-            f"1–2m pullback allowed ({price_change_m5:+.1f}% 5m) via Watchlist volume acceleration"
         )
 
     # Anti-FOMO 5m spike cap: reject single-candle vertical pumps (> +150% in 5 min).
@@ -339,15 +322,12 @@ def score_opportunity(token: dict) -> dict:
         except (ValueError, TypeError):
             pass
 
-    # Require net buy dominance in the last 5 minutes, or >= 45% 5m buys during a Watchlist-confirmed pullback.
-    total_5m_txns = (buys_5m_int + sells_5m_int) if (buys_5m_int is not None and sells_5m_int is not None) else 0
+    # Require net buy dominance in the last 5 minutes.
     is_5m_sell_dominated = (
         REQUIRE_5M_BUY_DOMINANCE
         and buys_5m_int is not None
         and sells_5m_int is not None
-        and (
-            (buys_5m_int / total_5m_txns < 0.45 if (pullback_allowed and total_5m_txns > 0) else buys_5m_int <= sells_5m_int)
-        )
+        and buys_5m_int <= sells_5m_int
     )
     if is_5m_sell_dominated:
         reasons.append(
@@ -403,7 +383,7 @@ def score_opportunity(token: dict) -> dict:
     age_tier = classify_age_tier(token.get("age_minutes"))
     if age_tier == "early_discovery" and liquidity >= MIN_LIQUIDITY_USD:
         score += 8
-        reasons.append("Early discovery tier (0.5–30m)")
+        reasons.append("Early discovery tier (3–30m)")
     elif age_tier == "primary_observation":
         score += 5
     elif age_tier == "extended_observation":

@@ -322,7 +322,6 @@ def main():
     # It will be killed automatically when the main process exits.
     watcher = threading.Thread(target=position_watcher, daemon=True, name="FastPoller")
     watcher.start()
-    ws_discovery.start()
 
     while True:
         try:
